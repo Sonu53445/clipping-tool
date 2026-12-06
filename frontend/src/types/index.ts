@@ -94,6 +94,21 @@ export interface Clip {
   // Metadata
   metadata: ClipMetadata;
   
+  // Dual-Video & Streamer Reaction System
+  viral_video_path?: string;
+  viral_video_url?: string;
+  reaction_video_path?: string;
+  reaction_video_url?: string;
+  combined_video_path?: string;
+  combined_video_url?: string;
+  reaction_layout?: 'top_bottom' | 'side_by_side' | 'pip';
+  has_facecam?: boolean;
+  facecam_data?: {
+    corner?: string;
+    bbox?: number[];
+    visibility_ratio?: number;
+  };
+
   created_at: string;
   updated_at: string;
 }

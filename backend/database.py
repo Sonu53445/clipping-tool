@@ -101,7 +101,13 @@ def init_db():
         ("caption_color", "TEXT DEFAULT '#FFFFFF'"),
         ("caption_highlight_color", "TEXT DEFAULT '#FACC15'"),
         ("caption_font_size", "INTEGER DEFAULT 54"),
-        ("segments_json", "TEXT DEFAULT '[]'")
+        ("segments_json", "TEXT DEFAULT '[]'"),
+        ("viral_video_path", "TEXT"),
+        ("reaction_video_path", "TEXT"),
+        ("combined_video_path", "TEXT"),
+        ("reaction_layout", "TEXT DEFAULT 'top_bottom'"),
+        ("has_facecam", "INTEGER DEFAULT 0"),
+        ("facecam_data_json", "TEXT DEFAULT '{}'")
     ]
     for col_name, col_type in migrations:
         if col_name not in existing_cols:
@@ -247,6 +253,40 @@ def reset_project_for_resume(project_id: str):
     conn.commit()
     conn.close()
 
+
+def recover_orphaned_jobs() -> int:
+    """
+    Marks any projects left in 'processing' status from a previous server run as
+    interrupted/failed so they don't stay frozen forever in the UI after a restart.
+    Also resets orphaned active live_streams to 'stopped'.
+    """
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    now_str = time.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    cursor.execute("SELECT id FROM projects WHERE status = 'processing'")
+    orphaned_ids = [row["id"] for row in cursor.fetchall()]
+
+    if orphaned_ids:
+        msg = "Processing was interrupted when the server restarted. Click Resume Processing to continue."
+        for pid in orphaned_ids:
+            cursor.execute(
+                "UPDATE projects SET status = 'failed', error_message = ?, updated_at = ? WHERE id = ?",
+                (msg, now_str, pid)
+            )
+            cursor.execute(
+                "UPDATE stages SET status = 'failed', detail = ?, updated_at = ? WHERE project_id = ? AND status = 'in_progress'",
+                ("Interrupted by server restart.", now_str, pid)
+            )
+
+    cursor.execute(
+        "UPDATE live_streams SET status = 'stopped', updated_at = ? WHERE status IN ('live', 'starting', 'reconnecting')",
+        (now_str,)
+    )
+    conn.commit()
+    conn.close()
+    return len(orphaned_ids)
+
 def save_project(proj: Dict[str, Any]):
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -290,6 +330,43 @@ def update_project_status(project_id: str, status: str, progress: int = None, er
     conn.commit()
     conn.close()
 
+def _format_clip_row(c_dict: Dict[str, Any]) -> Dict[str, Any]:
+    try:
+        c_dict["viral_factors"] = json.loads(c_dict["viral_factors_json"]) if c_dict.get("viral_factors_json") else {}
+        c_dict["metadata"] = json.loads(c_dict["metadata_json"]) if c_dict.get("metadata_json") else {}
+        c_dict["segments"] = json.loads(c_dict["segments_json"]) if c_dict.get("segments_json") else []
+        c_dict["facecam_data"] = json.loads(c_dict["facecam_data_json"]) if c_dict.get("facecam_data_json") else {}
+    except Exception:
+        pass
+
+    if c_dict.get("thumbnail_path"):
+        c_dict["thumbnail_url"] = f"/media/{c_dict['thumbnail_path']}"
+    if c_dict.get("video_path"):
+        c_dict["video_url"] = f"/media/{c_dict['video_path']}"
+
+    # Paired dual-video paths and preview URLs
+    if c_dict.get("viral_video_path"):
+        c_dict["viral_video_url"] = f"/media/{c_dict['viral_video_path']}"
+    elif c_dict.get("video_path"):
+        c_dict["viral_video_url"] = f"/media/{c_dict['video_path']}"
+    else:
+        c_dict["viral_video_url"] = None
+
+    if c_dict.get("reaction_video_path"):
+        c_dict["reaction_video_url"] = f"/media/{c_dict['reaction_video_path']}"
+    else:
+        c_dict["reaction_video_url"] = None
+
+    if c_dict.get("combined_video_path"):
+        c_dict["combined_video_url"] = f"/media/{c_dict['combined_video_path']}"
+    else:
+        c_dict["combined_video_url"] = None
+
+    c_dict["has_facecam"] = bool(c_dict.get("has_facecam", 0))
+    c_dict["reaction_layout"] = c_dict.get("reaction_layout") or "top_bottom"
+    c_dict["subtitles_enabled"] = bool(c_dict.get("subtitles_enabled", 1))
+    return c_dict
+
 def get_all_projects() -> List[Dict[str, Any]]:
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -309,22 +386,7 @@ def get_all_projects() -> List[Dict[str, Any]]:
 
         cursor.execute("SELECT * FROM clips WHERE project_id = ? ORDER BY viral_score DESC", (p_dict["id"],))
         c_rows = cursor.fetchall()
-        clips = []
-        for c in c_rows:
-            c_dict = dict(c)
-            try:
-                c_dict["viral_factors"] = json.loads(c_dict["viral_factors_json"]) if c_dict.get("viral_factors_json") else {}
-                c_dict["metadata"] = json.loads(c_dict["metadata_json"]) if c_dict.get("metadata_json") else {}
-                c_dict["segments"] = json.loads(c_dict["segments_json"]) if c_dict.get("segments_json") else []
-            except Exception:
-                pass
-            if c_dict.get("thumbnail_path"):
-                c_dict["thumbnail_url"] = f"/media/{c_dict['thumbnail_path']}"
-            if c_dict.get("video_path"):
-                c_dict["video_url"] = f"/media/{c_dict['video_path']}"
-            c_dict["subtitles_enabled"] = bool(c_dict.get("subtitles_enabled", 1))
-            clips.append(c_dict)
-        p_dict["clips"] = clips
+        p_dict["clips"] = [_format_clip_row(dict(c)) for c in c_rows]
         projects.append(p_dict)
     conn.close()
     return projects
@@ -349,22 +411,7 @@ def get_project_by_id(project_id: str) -> Optional[Dict[str, Any]]:
 
     cursor.execute("SELECT * FROM clips WHERE project_id = ? ORDER BY viral_score DESC", (project_id,))
     c_rows = cursor.fetchall()
-    clips = []
-    for c in c_rows:
-        c_dict = dict(c)
-        try:
-            c_dict["viral_factors"] = json.loads(c_dict["viral_factors_json"]) if c_dict.get("viral_factors_json") else {}
-            c_dict["metadata"] = json.loads(c_dict["metadata_json"]) if c_dict.get("metadata_json") else {}
-            c_dict["segments"] = json.loads(c_dict["segments_json"]) if c_dict.get("segments_json") else []
-        except Exception:
-            pass
-        if c_dict.get("thumbnail_path"):
-            c_dict["thumbnail_url"] = f"/media/{c_dict['thumbnail_path']}"
-        if c_dict.get("video_path"):
-            c_dict["video_url"] = f"/media/{c_dict['video_path']}"
-        c_dict["subtitles_enabled"] = bool(c_dict.get("subtitles_enabled", 1))
-        clips.append(c_dict)
-    p_dict["clips"] = clips
+    p_dict["clips"] = [_format_clip_row(dict(c)) for c in c_rows]
     conn.close()
     return p_dict
 
@@ -386,19 +433,7 @@ def get_clip_by_id(clip_id: str) -> Optional[Dict[str, Any]]:
     conn.close()
     if not row:
         return None
-    c_dict = dict(row)
-    try:
-        c_dict["viral_factors"] = json.loads(c_dict["viral_factors_json"]) if c_dict.get("viral_factors_json") else {}
-        c_dict["metadata"] = json.loads(c_dict["metadata_json"]) if c_dict.get("metadata_json") else {}
-        c_dict["segments"] = json.loads(c_dict["segments_json"]) if c_dict.get("segments_json") else []
-    except Exception:
-        pass
-    if c_dict.get("thumbnail_path"):
-        c_dict["thumbnail_url"] = f"/media/{c_dict['thumbnail_path']}"
-    if c_dict.get("video_path"):
-        c_dict["video_url"] = f"/media/{c_dict['video_path']}"
-    c_dict["subtitles_enabled"] = bool(c_dict.get("subtitles_enabled", 1))
-    return c_dict
+    return _format_clip_row(dict(row))
 
 def save_clip(clip: Dict[str, Any]):
     conn = get_db_connection()
@@ -410,8 +445,10 @@ def save_clip(clip: Dict[str, Any]):
         caption_style, caption_position, subtitles_enabled, caption_color,
         caption_highlight_color, caption_font_size, segments_json,
         crop_x, crop_y, zoom, face_tracking, music_track_id, speech_volume,
-        music_volume, metadata_json, transcript_text, status, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        music_volume, metadata_json, transcript_text, status, created_at, updated_at,
+        viral_video_path, reaction_video_path, combined_video_path, reaction_layout,
+        has_facecam, facecam_data_json
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         clip["id"],
         clip["project_id"],
@@ -443,7 +480,13 @@ def save_clip(clip: Dict[str, Any]):
         clip.get("transcript_text", ""),
         clip.get("status", "ready"),
         clip.get("created_at") or time.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        clip.get("updated_at") or time.strftime("%Y-%m-%dT%H:%M:%SZ")
+        clip.get("updated_at") or time.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        clip.get("viral_video_path"),
+        clip.get("reaction_video_path"),
+        clip.get("combined_video_path"),
+        clip.get("reaction_layout", "top_bottom"),
+        1 if clip.get("has_facecam") else 0,
+        json.dumps(clip.get("facecam_data", {})) if isinstance(clip.get("facecam_data"), dict) else clip.get("facecam_data_json", "{}")
     ))
     conn.commit()
     conn.close()
@@ -563,18 +606,20 @@ def delete_live_stream(stream_id: str):
 # ---------------------------------------------------------------------------
 # Notifications Helpers
 # ---------------------------------------------------------------------------
-def add_notification(title: str, message: str, n_type: str = "info", link: Optional[str] = None) -> Dict[str, Any]:
+def add_notification(title: str, message: str, n_type: Any = "info", link: Optional[str] = None) -> Dict[str, Any]:
     conn = get_db_connection()
     cursor = conn.cursor()
-    nid = f"notif_{int(time.time() * 1000)}"
+    nid = f"notif_{int(time.time() * 1000)}_{secrets.token_hex(2)}"
     now_str = time.strftime("%Y-%m-%dT%H:%M:%SZ")
+    safe_type = n_type if isinstance(n_type, str) else "info"
+    safe_link = link if isinstance(link, str) else None
     cursor.execute("""
     INSERT INTO notifications (id, title, message, type, link, is_read, created_at)
     VALUES (?, ?, ?, ?, ?, 0, ?)
-    """, (nid, title, message, n_type, link, now_str))
+    """, (nid, str(title), str(message), safe_type, safe_link, now_str))
     conn.commit()
     conn.close()
-    return {"id": nid, "title": title, "message": message, "type": n_type, "link": link, "is_read": False, "created_at": now_str}
+    return {"id": nid, "title": str(title), "message": str(message), "type": safe_type, "link": safe_link, "is_read": False, "created_at": now_str}
 
 def get_notifications(limit: int = 50) -> List[Dict[str, Any]]:
     conn = get_db_connection()

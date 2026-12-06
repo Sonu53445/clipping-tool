@@ -1,0 +1,53 @@
+<svg width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="shortify-bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E1930" />
+      <stop offset="55%" stop-color="#13111C" />
+      <stop offset="100%" stop-color="#2E1065" />
+    </linearGradient>
+    <linearGradient id="shortify-rim" x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C4B5FD" stop-opacity="0.7" />
+      <stop offset="50%" stop-color="#7C3AED" stop-opacity="0.35" />
+      <stop offset="100%" stop-color="#FACC15" stop-opacity="0.45" />
+    </linearGradient>
+    <radialGradient id="shortify-aura" cx="32" cy="32" r="24" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7C3AED" stop-opacity="0.38" />
+      <stop offset="100%" stop-color="#7C3AED" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="shortify-top" x1="14" y1="13" x2="44" y2="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#DDD6FE" />
+      <stop offset="45%" stop-color="#8B5CF6" />
+      <stop offset="100%" stop-color="#6D28D9" />
+    </linearGradient>
+    <linearGradient id="shortify-bot" x1="19" y1="30" x2="50" y2="51" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="68%" stop-color="#F5F3FF" />
+      <stop offset="100%" stop-color="#DDD6FE" />
+    </linearGradient>
+    <linearGradient id="shortify-gold" x1="27" y1="9" x2="54" y2="39" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FEF08A" />
+      <stop offset="55%" stop-color="#FACC15" />
+      <stop offset="100%" stop-color="#F59E0B" />
+    </linearGradient>
+  </defs>
+
+  <!-- Obsidian Studio Squircle -->
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#shortify-bg)" stroke="url(#shortify-rim)" stroke-width="1.5" />
+  <circle cx="32" cy="32" r="24" fill="url(#shortify-aura)" />
+
+  <!-- Subtle 9:16 Reframing Reticle Brackets -->
+  <path d="M11.2 18V13Q11.2 11.2 13 11.2H18" stroke="#A78BFA" stroke-opacity="0.42" stroke-width="1.6" stroke-linecap="round" />
+  <path d="M52.8 46V51Q52.8 52.8 51 52.8H46" stroke="#A78BFA" stroke-opacity="0.42" stroke-width="1.6" stroke-linecap="round" />
+
+  <!-- Upper Kinetic S-Blade (Violet AI Arc) -->
+  <path d="M42.2 13.5H25.4C17.8 13.5 14 17.4 14 23C14 28.4 17.5 31.8 24.3 33.7Q25.6 34.1 25.6 32.6V25.9Q25.6 24.8 24.4 24.5C22.5 23.9 21.8 23.1 21.8 21.9C21.8 20.4 23.4 19.8 26.4 19.8H40.3C42.5 19.8 44.1 18.5 44.7 16.6C45.2 14.8 44.1 13.5 42.2 13.5Z" fill="url(#shortify-top)" />
+
+  <!-- Lower Kinetic S-Blade (Crisp Short Frame Twin) -->
+  <path d="M21.8 50.5H38.6C46.2 50.5 50 46.6 50 41C50 35.6 46.5 32.2 39.7 30.3Q38.4 29.9 38.4 31.4V38.1Q38.4 39.2 39.6 39.5C41.5 40.1 42.2 40.9 42.2 42.1C42.2 43.6 40.6 44.2 37.6 44.2H23.7C21.5 44.2 19.9 45.5 19.3 47.4C18.8 49.2 19.9 50.5 21.8 50.5Z" fill="url(#shortify-bot)" />
+
+  <!-- Central Viral Play Keystone -->
+  <path d="M27.5 26.2Q27.5 24.9 28.7 25.7L36.1 31Q37.3 32 36.1 33L28.7 38.3Q27.5 39.1 27.5 37.8L28.7 32Z" fill="url(#shortify-gold)" />
+
+  <!-- 4-Point AI Sparkle -->
+  <path d="M49.8 9.2L51 12.7L54.5 13.9L51 15.1L49.8 18.6L48.6 15.1L45.1 13.9L48.6 12.7Z" fill="url(#shortify-gold)" />
+</svg>

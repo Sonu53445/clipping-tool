@@ -20,11 +20,13 @@ from backend.database import (
     delete_project_by_id,
     save_project,
     save_clip,
+    get_clip_by_id,
     get_db_connection,
     get_system_setting,
     get_all_system_settings,
     save_all_system_settings,
     reset_project_for_resume,
+    recover_orphaned_jobs,
     add_notification,
     get_notifications,
     mark_notification_read,
@@ -40,6 +42,7 @@ from backend.ffmpeg_utils import (
     get_ffmpeg_binary,
     get_media_info,
     render_clip_mp4,
+    render_combined_clip_mp4,
     extract_thumbnail
 )
 from backend.pipeline import (
@@ -54,6 +57,7 @@ from backend.youtube_utils import (
 from backend.telemetry import get_system_telemetry
 from backend.remote_auth import create_pairing_invitation, authenticate_remote_request
 from backend.stream_engine import stream_manager, SHORTIFY_MEDIA_ROOT
+from backend.visual_analyzer import load_cached_visual_analysis, compute_clip_reframing_plan
 
 app = FastAPI(title="Shortify Backend Engine", version="1.0.0")
 
@@ -69,6 +73,9 @@ app.add_middleware(
 @app.on_event("startup")
 def on_startup():
     init_db()
+    recovered = recover_orphaned_jobs()
+    if recovered:
+        print(f"[Shortify] Recovered {recovered} interrupted processing job(s) from previous session.")
 
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
@@ -203,7 +210,7 @@ def get_stream_details_endpoint(stream_id: str):
 @app.get("/api/streams/{stream_id}/clips")
 def get_stream_clips_endpoint(stream_id: str):
     """Returns all viral clips mined from this live stream."""
-    from backend.database import get_db_connection
+    from backend.database import get_db_connection, _format_clip_row
     conn = get_db_connection()
     c = conn.cursor()
     c.execute("SELECT * FROM clips WHERE project_id = ? ORDER BY viral_score DESC", (stream_id,))
@@ -212,21 +219,11 @@ def get_stream_clips_endpoint(stream_id: str):
     
     clips = []
     for r in rows:
-        clip = dict(r)
-        if clip.get("hashtags"):
-            try: clip["hashtags"] = json.loads(clip["hashtags"])
-            except Exception: clip["hashtags"] = []
-        
-        # Build preview URL for browser
-        vpath = clip.get("video_path", "")
-        if "Shortify" in vpath:
-            # Shortify/{Platform}/{Channel}/{Stream}/clips/...
-            rel_idx = vpath.find("Shortify")
-            if rel_idx != -1:
-                rel = vpath[rel_idx + len("Shortify"):].replace("\\", "/").lstrip("/")
-                clip["video_url"] = f"/shortify_media/{rel}"
-        else:
-            clip["video_url"] = f"/media/{vpath}"
+        clip = _format_clip_row(dict(r))
+        if not clip.get("explanation"):
+            clip["explanation"] = clip.get("viral_reason") or ""
+        if not clip.get("hashtags"):
+            clip["hashtags"] = clip.get("metadata", {}).get("hashtags", ["#live", "#viral", "#shortify"])
         clips.append(clip)
     return clips
 
@@ -404,6 +401,22 @@ def resume_job(project_id: str, background_tasks: BackgroundTasks):
     background_tasks.add_task(process_project_pipeline, project_id)
     return {"status": "resumed"}
 
+
+@app.get("/api/projects/{project_id}/visual-analysis")
+def get_project_visual_analysis(project_id: str):
+    """Returns cached facial tracking, expression histogram, and reaction events for a project."""
+    cached = load_cached_visual_analysis(project_id)
+    if not cached:
+        return {"available": False, "project_id": project_id}
+    return {
+        "available": True,
+        "project_id": project_id,
+        "stats": cached.get("stats", {}),
+        "tracks": cached.get("tracks", []),
+        "reaction_events": cached.get("reaction_events", [])[:40],
+        "speaker_switches": cached.get("speaker_switches", [])[:40],
+    }
+
 # -------------------------------------------------------------
 # Clip Editing, Re-render & Project ZIP Archive
 # -------------------------------------------------------------
@@ -467,6 +480,23 @@ def re_render_clip(clip_id: str, updates: Optional[Dict[str, Any]] = None):
         }]
         clip["segments"] = segments
 
+    # Reuse cached visual face-tracking keyframes when face_tracking is enabled and no manual crop override
+    crop_keyframes = None
+    manual_override = bool(updates and ("crop_x" in updates or "crop_y" in updates or "zoom" in updates))
+    if bool(clip.get("face_tracking", 1)) and not manual_override:
+        cached_vis = load_cached_visual_analysis(project_id)
+        if cached_vis:
+            src_info = get_media_info(source_path)
+            plan = compute_clip_reframing_plan(
+                visual_data=cached_vis,
+                start_sec=float(clip["start_time"]),
+                end_sec=float(clip["end_time"]),
+                aspect_ratio=clip["aspect_ratio"],
+                video_width=int(src_info.get("width", 1920)),
+                video_height=int(src_info.get("height", 1080)),
+            )
+            crop_keyframes = plan.get("crop_keyframes") or None
+
     ok = render_clip_mp4(
         source_video_path=source_path,
         output_mp4_path=out_path,
@@ -484,7 +514,8 @@ def re_render_clip(clip_id: str, updates: Optional[Dict[str, Any]] = None):
         caption_position=clip.get("caption_position", "bottom"),
         caption_color=clip.get("caption_color", "#FFFFFF"),
         caption_highlight_color=clip.get("caption_highlight_color", "#FACC15"),
-        caption_font_size=int(clip.get("caption_font_size", 54))
+        caption_font_size=int(clip.get("caption_font_size", 54)),
+        crop_keyframes=crop_keyframes
     )
 
     if not ok:
@@ -498,6 +529,90 @@ def re_render_clip(clip_id: str, updates: Optional[Dict[str, Any]] = None):
     clip["video_url"] = f"/media/{clip['video_path']}"
     return clip
 
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+def _resolve_clip_file(rel_path: Optional[str]) -> Optional[Path]:
+    """Resolves relative or absolute path against DATA_DIR, BASE_DIR, or direct filesystem."""
+    if not rel_path:
+        return None
+    p = Path(rel_path)
+    if p.is_absolute() and p.exists():
+        return p
+    p_data = DATA_DIR / rel_path
+    if p_data.exists():
+        return p_data
+    p_base = BASE_DIR / rel_path
+    if p_base.exists():
+        return p_base
+    return p_data
+
+class LayoutSwitchRequest(BaseModel):
+    layout: str  # 'top_bottom', 'side_by_side', 'pip'
+
+@app.post("/api/clips/{clip_id}/layout")
+def switch_clip_layout(clip_id: str, req: LayoutSwitchRequest):
+    clip = get_clip_by_id(clip_id)
+    if not clip:
+        raise HTTPException(status_code=404, detail="Clip not found")
+
+    viral_rel = clip.get("viral_video_path") or clip.get("video_path")
+    reaction_rel = clip.get("reaction_video_path")
+    if not viral_rel or not reaction_rel:
+        raise HTTPException(status_code=400, detail="Both viral and reaction clips must exist to switch layouts")
+
+    viral_full = _resolve_clip_file(viral_rel)
+    reaction_full = _resolve_clip_file(reaction_rel)
+    if not viral_full or not viral_full.exists() or not reaction_full or not reaction_full.exists():
+        raise HTTPException(status_code=404, detail="Underlying viral or reaction video file missing from disk")
+
+    target_layout = req.layout if req.layout in ("top_bottom", "side_by_side", "pip") else "top_bottom"
+    combined_name = f"{clip_id}_Combined.mp4"
+    combined_out_path = str(OUTPUTS_DIR / combined_name)
+
+    ok = render_combined_clip_mp4(
+        viral_mp4_path=str(viral_full),
+        reaction_mp4_path=str(reaction_full),
+        output_mp4_path=combined_out_path,
+        layout=target_layout,
+        job_id=clip.get("project_id")
+    )
+    if not ok:
+        raise HTTPException(status_code=500, detail="FFmpeg failed to re-render combined layout")
+
+    clip["combined_video_path"] = f"outputs/{combined_name}"
+    clip["combined_video_url"] = f"/media/outputs/{combined_name}"
+    clip["reaction_layout"] = target_layout
+    clip["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ")
+    save_clip(clip)
+    return clip
+
+@app.get("/api/clips/{clip_id}/download/{variant}")
+def download_clip_variant(clip_id: str, variant: str):
+    clip = get_clip_by_id(clip_id)
+    if not clip:
+        raise HTTPException(status_code=404, detail="Clip not found")
+
+    variant = variant.lower()
+    path_map = {
+        "viral": clip.get("viral_video_path") or clip.get("video_path"),
+        "reaction": clip.get("reaction_video_path"),
+        "combined": clip.get("combined_video_path"),
+    }
+    rel_path = path_map.get(variant)
+    if not rel_path:
+        raise HTTPException(status_code=404, detail=f"Variant '{variant}' is not available for this clip")
+
+    full_path = _resolve_clip_file(rel_path)
+    if not full_path or not full_path.exists():
+        raise HTTPException(status_code=404, detail=f"Video file for '{variant}' not found on disk")
+
+    safe_title = "".join(c for c in clip["title"] if c.isalnum() or c in (' ', '_', '-')).strip()
+    return FileResponse(
+        path=str(full_path),
+        filename=f"{safe_title}_{variant.capitalize()}_HD.mp4",
+        media_type="video/mp4"
+    )
+
 @app.get("/api/projects/{project_id}/zip")
 def download_project_zip(project_id: str):
     proj = get_project_by_id(project_id)
@@ -509,13 +624,24 @@ def download_project_zip(project_id: str):
 
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zipf:
         for clip in proj.get("clips", []):
-            vid_path = clip.get("video_path")
-            if vid_path:
-                full_path = DATA_DIR / vid_path
-                if full_path.exists():
-                    safe_title = "".join(c for c in clip["title"] if c.isalnum() or c in (' ', '_', '-')).strip()
-                    arcname = f"{safe_title}_{clip['aspect_ratio'].replace(':', 'x')}.mp4"
-                    zipf.write(full_path, arcname=arcname)
+            safe_title = "".join(c for c in clip["title"] if c.isalnum() or c in (' ', '_', '-')).strip()
+            
+            # 1. Viral clip
+            vpath = clip.get("viral_video_path") or clip.get("video_path")
+            if vpath and (DATA_DIR / vpath).exists():
+                suffix = "Viral" if clip.get("has_facecam") else clip['aspect_ratio'].replace(':', 'x')
+                zipf.write(DATA_DIR / vpath, arcname=f"{safe_title}_{suffix}.mp4")
+
+            # 2. Reaction clip
+            rpath = clip.get("reaction_video_path")
+            if rpath and (DATA_DIR / rpath).exists():
+                zipf.write(DATA_DIR / rpath, arcname=f"{safe_title}_Reaction.mp4")
+
+            # 3. Combined clip
+            cpath = clip.get("combined_video_path")
+            if cpath and (DATA_DIR / cpath).exists():
+                layout = clip.get("reaction_layout", "top_bottom")
+                zipf.write(DATA_DIR / cpath, arcname=f"{safe_title}_Combined_{layout}.mp4")
 
     if not zip_path.exists() or zip_path.stat().st_size == 0:
         raise HTTPException(status_code=404, detail="No rendered video clips found for this project yet. Please render clips first.")
@@ -523,7 +649,7 @@ def download_project_zip(project_id: str):
     safe_name = "".join(c for c in proj['name'] if c.isalnum() or c in (' ', '_', '-')).strip()
     return FileResponse(
         path=str(zip_path),
-        filename=f"Shortify_{safe_name}_Clips.zip",
+        filename=f"Shortify_{safe_name}_All_Clips.zip",
         media_type="application/zip"
     )
 

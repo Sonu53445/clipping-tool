@@ -10,7 +10,8 @@ import {
   PairingInvitation 
 } from '../types';
 
-const API_BASE = '/api';
+const API_ORIGIN = ((import.meta as any).env?.VITE_API_URL || '').replace(/\/+$/, '');
+const API_BASE = API_ORIGIN ? `${API_ORIGIN}/api` : '/api';
 
 export const api = {
   async getHealth(): Promise<{ status: string; ffmpeg: boolean; whisper: boolean }> {
@@ -181,6 +182,25 @@ export const api = {
       console.warn('Render clip failed', e);
       return null;
     }
+  },
+
+  async switchClipLayout(clipId: string, layout: 'top_bottom' | 'side_by_side' | 'pip'): Promise<Clip | null> {
+    try {
+      const res = await fetch(`${API_BASE}/clips/${clipId}/layout`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ layout })
+      });
+      if (!res.ok) throw new Error('Failed to switch layout');
+      return await res.json();
+    } catch (e) {
+      console.warn('Switch clip layout failed', e);
+      return null;
+    }
+  },
+
+  getClipDownloadUrl(clipId: string, variant: 'viral' | 'reaction' | 'combined'): string {
+    return `${API_BASE}/clips/${clipId}/download/${variant}`;
   },
 
   getProjectZipUrl(projectId: string): string {

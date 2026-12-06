@@ -58,6 +58,7 @@ Shortify/
 
 # IDE & OS
 .vscode/
+.netlify/
 .idea/
 *.swp
 *.swo

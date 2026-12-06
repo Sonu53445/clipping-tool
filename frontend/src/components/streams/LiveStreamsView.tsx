@@ -14,6 +14,50 @@ export const LiveStreamsView: React.FC<LiveStreamsViewProps> = ({ onBack, onOpen
   const [loading, setLoading] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [previewingClip, setPreviewingClip] = useState<Clip | null>(null);
+  const [clipVariants, setClipVariants] = useState<Record<string, 'viral' | 'reaction' | 'combined'>>({});
+  const [switchingLayoutClipId, setSwitchingLayoutClipId] = useState<string | null>(null);
+
+  const getEffectiveVideoUrl = (clip: Clip, variant?: 'viral' | 'reaction' | 'combined') => {
+    const v = variant || clipVariants[clip.id] || (clip.has_facecam ? 'combined' : 'viral');
+    if (v === 'reaction' && clip.reaction_video_url) return clip.reaction_video_url;
+    if (v === 'combined' && clip.combined_video_url) return clip.combined_video_url;
+    return clip.viral_video_url || clip.video_url;
+  };
+
+  const handleSwitchLayout = async (clip: Clip, layout: 'top_bottom' | 'side_by_side' | 'pip') => {
+    try {
+      setSwitchingLayoutClipId(clip.id);
+      const updated = await api.switchClipLayout(clip.id, layout);
+      if (updated) {
+        clip.combined_video_url = updated.combined_video_url;
+        clip.combined_video_path = updated.combined_video_path;
+        clip.reaction_layout = updated.reaction_layout;
+        setStreamClips(prev => [...prev]);
+        if (previewingClip && previewingClip.id === clip.id) {
+          setPreviewingClip({ ...previewingClip, ...updated });
+        }
+      }
+    } catch (err: any) {
+      alert('Could not switch layout: ' + (err.message || 'Error'));
+    } finally {
+      setSwitchingLayoutClipId(null);
+    }
+  };
+
+  const handleDownloadVariant = (clip: Clip, variant: 'viral' | 'reaction' | 'combined') => {
+    const url = getEffectiveVideoUrl(clip, variant);
+    if (url) {
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${clip.title.replace(/[^a-z0-9]/gi, '_').toLowerCase()}_${variant}_HD.mp4`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    } else {
+      const fallbackUrl = api.getClipDownloadUrl(clip.id, variant);
+      window.open(fallbackUrl, '_blank');
+    }
+  };
 
   // Form State for new stream
   const [newTitle, setNewTitle] = useState('');
@@ -276,77 +320,153 @@ export const LiveStreamsView: React.FC<LiveStreamsViewProps> = ({ onBack, onOpen
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {streamClips.map((clip) => (
-                      <div
-                        key={clip.id}
-                        className="bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col justify-between"
-                      >
-                        {/* Video Preview Header */}
-                        <div 
-                          onClick={() => setPreviewingClip(clip)}
-                          className="relative aspect-[9/16] max-h-64 bg-gray-900 flex items-center justify-center cursor-pointer group"
+                    {streamClips.map((clip) => {
+                      const activeVariant = clipVariants[clip.id] || 'viral';
+                      const currentVideoUrl = getEffectiveVideoUrl(clip, activeVariant);
+                      const isCombined = activeVariant === 'combined';
+                      const isSwitching = switchingLayoutClipId === clip.id;
+
+                      return (
+                        <div
+                          key={clip.id}
+                          className="bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col justify-between"
                         >
-                          {clip.video_url ? (
-                            <video
-                              src={clip.video_url}
-                              className="w-full h-full object-cover"
-                              muted
-                              loop
-                              onMouseEnter={(e) => (e.target as HTMLVideoElement).play().catch(() => {})}
-                              onMouseLeave={(e) => (e.target as HTMLVideoElement).pause()}
-                            />
-                          ) : (
-                            <div className="text-gray-500 font-mono text-xs">9:16 Vertical Preview</div>
-                          )}
-                          <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                            <span className="w-12 h-12 rounded-full bg-white/90 text-gray-900 flex items-center justify-center text-lg shadow-lg">
-                              ▶
+                          {/* Variant Selector Tabs */}
+                          <div className="p-2 bg-gray-50 border-b border-gray-200 flex items-center justify-between gap-1">
+                            <div className="flex items-center gap-1">
+                              <button
+                                onClick={() => setClipVariants(prev => ({ ...prev, [clip.id]: 'viral' }))}
+                                className={`px-2 py-1 text-[11px] font-bold rounded-lg transition-all ${
+                                  activeVariant === 'viral'
+                                    ? 'bg-purple-600 text-white shadow-xs'
+                                    : 'text-gray-600 hover:bg-gray-200/70'
+                                }`}
+                              >
+                                🔥 Viral
+                              </button>
+                              <button
+                                onClick={() => setClipVariants(prev => ({ ...prev, [clip.id]: 'reaction' }))}
+                                className={`px-2 py-1 text-[11px] font-bold rounded-lg transition-all ${
+                                  activeVariant === 'reaction'
+                                    ? 'bg-purple-600 text-white shadow-xs'
+                                    : 'text-gray-600 hover:bg-gray-200/70'
+                                }`}
+                              >
+                                👤 Reaction
+                              </button>
+                              <button
+                                onClick={() => setClipVariants(prev => ({ ...prev, [clip.id]: 'combined' }))}
+                                className={`px-2 py-1 text-[11px] font-bold rounded-lg transition-all ${
+                                  activeVariant === 'combined'
+                                    ? 'bg-purple-600 text-white shadow-xs'
+                                    : 'text-gray-600 hover:bg-gray-200/70'
+                                }`}
+                              >
+                                ⚡ Combined
+                              </button>
+                            </div>
+                            <span className="text-[10px] font-mono font-bold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                              1080p HD
                             </span>
                           </div>
-                          <span className="absolute top-2 right-2 bg-yellow-400 text-gray-900 font-black text-xs px-2 py-0.5 rounded-full shadow-sm">
-                            {clip.viral_score}/100 VIRAL
-                          </span>
-                        </div>
 
-                        {/* Card Info */}
-                        <div className="p-4 flex-1 flex flex-col justify-between">
-                          <div>
-                            <h4 className="font-bold text-gray-900 text-sm line-clamp-1">{clip.title}</h4>
-                            <p className="text-xs text-gray-500 mt-1 line-clamp-2">
-                              {clip.viral_reason || 'Strong opening hook detected from live speech density.'}
-                            </p>
-                            {clip.metadata?.hashtags && (
-                              <div className="flex flex-wrap gap-1 mt-2">
-                                {clip.metadata.hashtags.slice(0, 3).map((tag, idx) => (
-                                  <span key={idx} className="text-[10px] text-purple-600 bg-purple-50 px-1.5 py-0.5 rounded font-mono">
-                                    {tag}
-                                  </span>
+                          {/* Layout switch buttons when Combined is active */}
+                          {isCombined && (
+                            <div className="px-2 py-1.5 bg-purple-50/70 border-b border-purple-100 flex items-center justify-between text-[11px]">
+                              <span className="text-purple-700 font-semibold text-[10px]">Dual Layout:</span>
+                              <div className="flex items-center gap-1">
+                                {(['top_bottom', 'side_by_side', 'pip'] as const).map((l) => (
+                                  <button
+                                    key={l}
+                                    disabled={isSwitching}
+                                    onClick={() => handleSwitchLayout(clip, l)}
+                                    className={`px-2 py-0.5 rounded text-[10px] font-medium transition-colors ${
+                                      (clip.reaction_layout || 'top_bottom') === l
+                                        ? 'bg-purple-600 text-white font-bold'
+                                        : 'bg-white text-gray-700 hover:bg-purple-100 border border-purple-200'
+                                    } disabled:opacity-50`}
+                                  >
+                                    {l === 'top_bottom' ? 'Top/Bot' : l === 'side_by_side' ? 'Split' : 'PiP'}
+                                  </button>
                                 ))}
+                                {isSwitching && (
+                                  <div className="w-3 h-3 border-2 border-purple-600 border-t-transparent rounded-full animate-spin ml-1" />
+                                )}
                               </div>
+                            </div>
+                          )}
+
+                          {/* Video Preview Header */}
+                          <div 
+                            onClick={() => setPreviewingClip(clip)}
+                            className="relative aspect-[9/16] max-h-64 bg-gray-900 flex items-center justify-center cursor-pointer group"
+                          >
+                            {currentVideoUrl ? (
+                              <video
+                                key={currentVideoUrl}
+                                src={currentVideoUrl}
+                                className="w-full h-full object-cover"
+                                muted
+                                loop
+                                onMouseEnter={(e) => (e.target as HTMLVideoElement).play().catch(() => {})}
+                                onMouseLeave={(e) => (e.target as HTMLVideoElement).pause()}
+                              />
+                            ) : (
+                              <div className="text-gray-500 font-mono text-xs">9:16 Vertical Preview</div>
                             )}
+                            <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                              <span className="w-12 h-12 rounded-full bg-white/90 text-gray-900 flex items-center justify-center text-lg shadow-lg">
+                                ▶
+                              </span>
+                            </div>
+                            <span className="absolute top-2 left-2 bg-emerald-500 text-white font-black text-[10px] px-2 py-0.5 rounded-full shadow-sm">
+                              HD
+                            </span>
+                            <span className="absolute top-2 right-2 bg-yellow-400 text-gray-900 font-black text-xs px-2 py-0.5 rounded-full shadow-sm">
+                              {clip.viral_score}/100 VIRAL
+                            </span>
                           </div>
 
-                          <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between">
-                            <button
-                              onClick={() => setPreviewingClip(clip)}
-                              className="text-xs font-semibold text-purple-600 hover:text-purple-700 flex items-center space-x-1"
-                            >
-                              <span>👁️</span> <span>Preview</span>
-                            </button>
+                          {/* Card Info */}
+                          <div className="p-4 flex-1 flex flex-col justify-between">
+                            <div>
+                              <h4 className="font-bold text-gray-900 text-sm line-clamp-1">{clip.title}</h4>
+                              <p className="text-xs text-gray-500 mt-1 line-clamp-2">
+                                {clip.viral_reason || 'Strong opening hook detected from live speech density.'}
+                              </p>
+                              {clip.metadata?.hashtags && (
+                                <div className="flex flex-wrap gap-1 mt-2">
+                                  {clip.metadata.hashtags.slice(0, 3).map((tag, idx) => (
+                                    <span key={idx} className="text-[10px] text-purple-600 bg-purple-50 px-1.5 py-0.5 rounded font-mono">
+                                      {tag}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
 
-                            {clip.video_url && (
-                              <a
-                                href={clip.video_url}
-                                download={`${clip.title}.mp4`}
-                                className="px-3 py-1 bg-gray-900 hover:bg-black text-white text-xs font-semibold rounded-lg shadow-sm transition-colors"
+                            <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between">
+                              <button
+                                onClick={() => setPreviewingClip(clip)}
+                                className="text-xs font-semibold text-purple-600 hover:text-purple-700 flex items-center space-x-1"
                               >
-                                ⬇ Download
-                              </a>
-                            )}
+                                <span>👁️</span> <span>Preview</span>
+                              </button>
+
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  onClick={() => handleDownloadVariant(clip, activeVariant)}
+                                  className="px-2.5 py-1 bg-gray-900 hover:bg-black text-white text-xs font-semibold rounded-lg shadow-sm transition-colors flex items-center gap-1"
+                                >
+                                  <span>⬇</span>
+                                  <span>{activeVariant === 'viral' ? 'Viral HD' : activeVariant === 'reaction' ? 'Reaction HD' : 'Combined HD'}</span>
+                                </button>
+                              </div>
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -500,54 +620,130 @@ export const LiveStreamsView: React.FC<LiveStreamsViewProps> = ({ onBack, onOpen
         </div>
       )}
 
-      {/* Video Preview Modal */}
-      {previewingClip && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn">
-          <div className="bg-zinc-900 border border-zinc-700/80 rounded-2xl max-w-sm w-full overflow-hidden shadow-2xl flex flex-col">
-            <div className="p-3 bg-zinc-800/80 flex items-center justify-between border-b border-zinc-700">
-              <div className="flex items-center space-x-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-red-500" />
-                <span className="text-xs font-semibold text-zinc-200 line-clamp-1">{previewingClip.title}</span>
-              </div>
-              <button
-                onClick={() => setPreviewingClip(null)}
-                className="p-1 text-zinc-400 hover:text-white rounded-lg"
-              >
-                ✕
-              </button>
-            </div>
+      {/* Video Preview Modal with Dual Reaction Controls */}
+      {previewingClip && (() => {
+        const modalVariant = clipVariants[previewingClip.id] || 'viral';
+        const modalVideoUrl = getEffectiveVideoUrl(previewingClip, modalVariant);
+        const isCombined = modalVariant === 'combined';
+        const isSwitching = switchingLayoutClipId === previewingClip.id;
 
-            <div className="relative aspect-[9/16] bg-black flex items-center justify-center overflow-hidden">
-              {previewingClip.video_url ? (
-                <video
-                  src={previewingClip.video_url}
-                  controls
-                  autoPlay
-                  playsInline
-                  className="w-full h-full object-contain"
-                />
-              ) : (
-                <div className="text-zinc-500 text-xs">Preview unavailable</div>
-              )}
-            </div>
-
-            <div className="p-3 bg-zinc-800/90 flex items-center justify-between">
-              <span className="text-xs text-yellow-400 font-bold">
-                {previewingClip.viral_score}/100 Score
-              </span>
-              {previewingClip.video_url && (
-                <a
-                  href={previewingClip.video_url}
-                  download={`${previewingClip.title}.mp4`}
-                  className="px-3 py-1 bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold rounded-lg shadow-sm"
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-fadeIn">
+            <div className="bg-zinc-900 border border-zinc-700/80 rounded-2xl max-w-md w-full overflow-hidden shadow-2xl flex flex-col">
+              {/* Header */}
+              <div className="p-3 bg-zinc-800/90 flex items-center justify-between border-b border-zinc-700">
+                <div className="flex items-center space-x-2">
+                  <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse" />
+                  <span className="text-xs font-semibold text-zinc-100 line-clamp-1">{previewingClip.title}</span>
+                </div>
+                <button
+                  onClick={() => setPreviewingClip(null)}
+                  className="p-1 text-zinc-400 hover:text-white rounded-lg transition-colors"
                 >
-                  ⬇ Download MP4
-                </a>
+                  ✕
+                </button>
+              </div>
+
+              {/* Variant Selector Tabs */}
+              <div className="p-2 bg-zinc-800 border-b border-zinc-700 flex items-center justify-between">
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={() => setClipVariants(prev => ({ ...prev, [previewingClip.id]: 'viral' }))}
+                    className={`px-3 py-1 text-xs font-bold rounded-lg transition-all ${
+                      modalVariant === 'viral'
+                        ? 'bg-purple-600 text-white shadow-md'
+                        : 'text-zinc-400 hover:bg-zinc-700 hover:text-zinc-200'
+                    }`}
+                  >
+                    🔥 Viral
+                  </button>
+                  <button
+                    onClick={() => setClipVariants(prev => ({ ...prev, [previewingClip.id]: 'reaction' }))}
+                    className={`px-3 py-1 text-xs font-bold rounded-lg transition-all ${
+                      modalVariant === 'reaction'
+                        ? 'bg-purple-600 text-white shadow-md'
+                        : 'text-zinc-400 hover:bg-zinc-700 hover:text-zinc-200'
+                    }`}
+                  >
+                    👤 Reaction
+                  </button>
+                  <button
+                    onClick={() => setClipVariants(prev => ({ ...prev, [previewingClip.id]: 'combined' }))}
+                    className={`px-3 py-1 text-xs font-bold rounded-lg transition-all ${
+                      modalVariant === 'combined'
+                        ? 'bg-purple-600 text-white shadow-md'
+                        : 'text-zinc-400 hover:bg-zinc-700 hover:text-zinc-200'
+                    }`}
+                  >
+                    ⚡ Combined
+                  </button>
+                </div>
+                <span className="text-[10px] font-mono font-bold text-emerald-400 bg-emerald-950/70 border border-emerald-700/60 px-2 py-0.5 rounded-full">
+                  1080p HD
+                </span>
+              </div>
+
+              {/* Layout Switcher if Combined */}
+              {isCombined && (
+                <div className="px-3 py-2 bg-zinc-850 border-b border-zinc-700/70 flex items-center justify-between text-xs">
+                  <span className="text-zinc-400 font-medium">Layout:</span>
+                  <div className="flex items-center gap-1.5">
+                    {(['top_bottom', 'side_by_side', 'pip'] as const).map((l) => (
+                      <button
+                        key={l}
+                        disabled={isSwitching}
+                        onClick={() => handleSwitchLayout(previewingClip, l)}
+                        className={`px-2.5 py-1 rounded text-xs transition-colors ${
+                          (previewingClip.reaction_layout || 'top_bottom') === l
+                            ? 'bg-purple-600 text-white font-bold shadow-xs'
+                            : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700 border border-zinc-700'
+                        } disabled:opacity-50`}
+                      >
+                        {l === 'top_bottom' ? 'Top & Bottom' : l === 'side_by_side' ? 'Side by Side' : 'Picture in Picture'}
+                      </button>
+                    ))}
+                    {isSwitching && (
+                      <div className="w-3.5 h-3.5 border-2 border-purple-400 border-t-transparent rounded-full animate-spin ml-1" />
+                    )}
+                  </div>
+                </div>
               )}
+
+              {/* Video Player */}
+              <div className="relative aspect-[9/16] max-h-[65vh] bg-black flex items-center justify-center overflow-hidden">
+                {modalVideoUrl ? (
+                  <video
+                    key={modalVideoUrl}
+                    src={modalVideoUrl}
+                    controls
+                    autoPlay
+                    playsInline
+                    className="w-full h-full object-contain"
+                  />
+                ) : (
+                  <div className="text-zinc-500 text-xs">Processing HD clip preview...</div>
+                )}
+              </div>
+
+              {/* Footer Controls */}
+              <div className="p-3 bg-zinc-800/95 flex items-center justify-between border-t border-zinc-700">
+                <span className="text-xs text-yellow-400 font-bold">
+                  {previewingClip.viral_score}/100 Viral Score
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => handleDownloadVariant(previewingClip, modalVariant)}
+                    className="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold rounded-lg shadow-sm flex items-center gap-1.5 transition-colors"
+                  >
+                    <span>⬇</span>
+                    <span>Download {modalVariant === 'viral' ? 'Viral' : modalVariant === 'reaction' ? 'Reaction' : 'Combined'} (1080p HD)</span>
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 };

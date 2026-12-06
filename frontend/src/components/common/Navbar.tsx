@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Video, FolderGit2, Settings, HelpCircle, HardDrive, Globe, Radio, Bell, Smartphone, Menu, X, Cpu } from 'lucide-react';
 import { Language, translations } from '../../i18n/translations';
 import { SystemTelemetry } from '../../types';
+import { ShortifyLogo } from './ShortifyLogo';
 
 interface NavbarProps {
   currentTab: string;
@@ -40,21 +41,11 @@ export const Navbar: React.FC<NavbarProps> = ({
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
         {/* Brand Wordmark */}
         <div className="flex items-center gap-6">
-          <button 
+          <button
             onClick={() => onSelectTab('create')}
-            className="flex items-center gap-2 group text-left focus:outline-none"
+            className="flex items-center group text-left focus:outline-none rounded-xl focus-visible:ring-2 focus-visible:ring-purple-500"
           >
-            <div className="w-8 h-8 rounded-lg bg-zinc-900 flex items-center justify-center text-white font-bold text-base shadow-sm group-hover:bg-purple-600 transition-colors">
-              S
-            </div>
-            <div>
-              <span className="text-xl font-semibold tracking-tight text-zinc-900 group-hover:text-zinc-700 transition-colors">
-                Shortify
-              </span>
-              <span className="hidden sm:inline-block ml-2 text-[10px] font-medium text-purple-700 bg-purple-50 border border-purple-200/60 px-1.5 py-0.5 rounded">
-                Hybrid AI
-              </span>
-            </div>
+            <ShortifyLogo size="md" showWordmark showBadge />
           </button>
 
           {/* Desktop Navigation Links */}
