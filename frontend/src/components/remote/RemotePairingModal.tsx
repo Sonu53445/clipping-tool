@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Smartphone, X, Copy, Check, Info, Trash2, Loader2 } from 'lucide-react';
 import { api } from '../../services/api';
 import { PairingInvitation, RemoteDevice } from '../../types';
 
@@ -24,7 +25,7 @@ export const RemotePairingModal: React.FC<RemotePairingModalProps> = ({ isOpen, 
     try {
       const [inv, devs] = await Promise.all([
         api.createPairingInvitation('My Mobile Phone'),
-        api.getRemoteDevices()
+        api.getRemoteDevices(),
       ]);
       setInvitation(inv);
       setDevices(devs);
@@ -50,117 +51,134 @@ export const RemotePairingModal: React.FC<RemotePairingModalProps> = ({ isOpen, 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-      <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-gray-100 overflow-hidden flex flex-col max-h-[90vh]">
-        {/* Modal Header */}
-        <div className="p-6 border-b border-gray-100 flex items-center justify-between bg-gradient-to-r from-purple-50 to-indigo-50/50">
-          <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-purple-600 text-white flex items-center justify-center font-bold text-lg shadow-md shadow-purple-200">
-              📱
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-[2px] animate-fadeIn">
+      <div className="bg-white rounded-2xl max-w-lg w-full shadow-dropdown border border-[#E8E7EF] overflow-hidden flex flex-col max-h-[90vh]">
+        {/* Header */}
+        <div className="px-6 py-4 border-b border-[#E8E7EF] flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-[#F3EEFF] text-[#8057F5] flex items-center justify-center">
+              <Smartphone className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-lg font-bold text-gray-900">Mobile Browser Remote Control</h2>
-              <p className="text-xs text-gray-500">Control Shortify from any phone on the same Wi-Fi</p>
+              <h2 className="font-heading text-base font-semibold text-[#171721]">
+                Mobile Browser Remote Control
+              </h2>
+              <p className="text-xs text-[#777787]">
+                Control Shortify from any phone on the same Wi-Fi network
+              </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-2 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-white/80 transition-colors"
+            className="p-1.5 text-[#777787] hover:text-[#171721] rounded-lg hover:bg-[#F7F7FA] transition-colors"
+            aria-label="Close modal"
           >
-            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Modal Content */}
-        <div className="p-6 overflow-y-auto space-y-6">
+        {/* Content */}
+        <div className="p-6 overflow-y-auto space-y-5">
           {loading && !invitation ? (
-            <div className="text-center py-8 text-gray-400">
-              <div className="w-8 h-8 border-2 border-purple-600 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
-              <p className="text-sm">Generating secure connection invitation...</p>
+            <div className="text-center py-10 text-[#777787]">
+              <Loader2 className="w-7 h-7 text-[#8057F5] animate-spin mx-auto mb-2.5" />
+              <p className="text-xs">Generating pairing invitation...</p>
             </div>
           ) : invitation ? (
-            <div className="space-y-5">
-              {/* Connection Box */}
-              <div className="p-5 rounded-2xl bg-purple-50/60 border border-purple-200/80 text-center">
-                <p className="text-xs font-semibold text-purple-700 tracking-wider uppercase mb-1">
-                  1. Scan or Open URL On Your Phone
+            <>
+              <div className="p-4 rounded-xl bg-[#F7F7FA] border border-[#E8E7EF] space-y-3">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8057F5]">
+                  Open URL On Your Phone
                 </p>
-                <div className="mt-3 flex items-center justify-center">
-                  <div className="p-3 bg-white rounded-xl shadow-inner border border-purple-100 font-mono text-sm text-purple-900 break-all select-all flex items-center justify-between w-full">
-                    <span>{invitation.remote_url}</span>
-                    <button
-                      onClick={() => handleCopy(invitation.remote_url)}
-                      className="ml-2 px-3 py-1 bg-purple-600 text-white text-xs font-semibold rounded-lg hover:bg-purple-700 transition-colors shrink-0"
-                    >
-                      {copied ? '✓ Copied' : 'Copy'}
-                    </button>
-                  </div>
+                <div className="p-2.5 bg-white rounded-[10px] border border-[#E8E7EF] flex items-center justify-between gap-2">
+                  <span className="font-mono text-xs text-[#171721] break-all select-all">
+                    {invitation.remote_url}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleCopy(invitation.remote_url)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#8057F5] hover:bg-[#6F44EB] text-white text-xs font-medium rounded-[9px] transition-colors shrink-0"
+                  >
+                    {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copied ? 'Copied' : 'Copy'}</span>
+                  </button>
                 </div>
 
-                <div className="mt-4 pt-4 border-t border-purple-100 flex items-center justify-around">
-                  <div>
-                    <span className="text-[11px] text-gray-500 block uppercase font-medium">Local Wi-Fi IP</span>
-                    <span className="text-sm font-bold text-gray-800">{invitation.lan_ip}</span>
+                <div className="pt-2 border-t border-[#E8E7EF] grid grid-cols-2 gap-3 text-center">
+                  <div className="bg-white rounded-[10px] border border-[#E8E7EF] py-2 px-3">
+                    <span className="text-[10px] text-[#777787] uppercase tracking-wider block">
+                      Local Wi-Fi IP
+                    </span>
+                    <span className="text-xs font-semibold text-[#171721] tabular-nums">
+                      {invitation.lan_ip}
+                    </span>
                   </div>
-                  <div className="h-8 w-px bg-purple-200" />
-                  <div>
-                    <span className="text-[11px] text-gray-500 block uppercase font-medium">Pairing PIN</span>
-                    <span className="text-lg font-mono font-black text-purple-700 tracking-widest">{invitation.pin}</span>
+                  <div className="bg-white rounded-[10px] border border-[#E8E7EF] py-2 px-3">
+                    <span className="text-[10px] text-[#777787] uppercase tracking-wider block">
+                      Pairing PIN
+                    </span>
+                    <span className="text-sm font-mono font-bold text-[#8057F5] tracking-widest">
+                      {invitation.pin}
+                    </span>
                   </div>
                 </div>
               </div>
 
-              {/* Instructions */}
-              <div className="text-xs text-gray-600 space-y-2 bg-gray-50 p-4 rounded-xl border border-gray-100">
-                <div className="font-semibold text-gray-800 flex items-center space-x-1.5">
-                  <span>ℹ️</span>
-                  <span>How it works:</span>
+              <div className="text-xs text-[#777787] space-y-1.5 bg-[#F7F7FA] p-3.5 rounded-xl border border-[#E8E7EF]">
+                <div className="font-semibold text-[#171721] flex items-center gap-1.5">
+                  <Info className="w-3.5 h-3.5 text-[#8057F5]" />
+                  <span>How it works</span>
                 </div>
-                <ul className="list-disc list-inside space-y-1 pl-1 text-gray-500">
-                  <li>Your phone and this PC must be connected to the same Wi-Fi.</li>
-                  <li>No App Store or Play Store installation required.</li>
-                  <li>Monitor CPU/RAM, start/stop live streams, and preview mined clips on your phone.</li>
+                <ul className="list-disc list-inside space-y-1 pl-1">
+                  <li>Your phone and this PC must be on the same Wi-Fi network.</li>
+                  <li>No app installation required; works directly in your mobile browser.</li>
+                  <li>Monitor CPU/RAM, manage live streams, and preview mined clips remotely.</li>
                 </ul>
               </div>
 
-              {/* Authorized Paired Devices */}
               <div>
-                <h4 className="text-xs font-bold text-gray-700 uppercase tracking-wider mb-2.5">
+                <h4 className="text-[11px] font-semibold text-[#777787] uppercase tracking-wider mb-2.5">
                   Authorized Devices ({devices.length})
                 </h4>
                 {devices.length === 0 ? (
-                  <p className="text-xs text-gray-400 italic">No devices paired yet.</p>
+                  <p className="text-xs text-[#777787]">No devices paired yet.</p>
                 ) : (
                   <div className="space-y-2">
                     {devices.map((d) => (
                       <div
                         key={d.id}
-                        className="flex items-center justify-between p-3 rounded-xl bg-gray-50 border border-gray-100 text-xs"
+                        className="flex items-center justify-between p-3 rounded-xl bg-[#F7F7FA] border border-[#E8E7EF] text-xs"
                       >
-                        <div>
-                          <div className="font-semibold text-gray-800 flex items-center space-x-1.5">
-                            <span>📱</span>
-                            <span>{d.device_name}</span>
+                        <div className="min-w-0">
+                          <div className="font-medium text-[#171721] flex items-center gap-1.5">
+                            <Smartphone className="w-3.5 h-3.5 text-[#8057F5]" />
+                            <span className="truncate">{d.device_name}</span>
                           </div>
-                          <span className="text-[11px] text-gray-400">
-                            IP: {d.ip_address || 'Local Wi-Fi'} • Last active: {d.last_seen ? new Date(d.last_seen).toLocaleTimeString() : 'Just now'}
+                          <span className="text-[11px] text-[#777787]">
+                            IP: {d.ip_address || 'Local Wi-Fi'} • Active:{' '}
+                            {d.last_seen ? new Date(d.last_seen).toLocaleTimeString() : 'Just now'}
                           </span>
                         </div>
                         <button
+                          type="button"
                           onClick={() => handleRevoke(d.id)}
-                          className="px-2.5 py-1 text-red-600 hover:bg-red-50 rounded-lg font-medium transition-colors"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[#EF4444] hover:bg-[#EF4444]/10 rounded-lg font-medium transition-colors"
                         >
-                          Revoke
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Revoke</span>
                         </button>
                       </div>
                     ))}
                   </div>
                 )}
               </div>
+            </>
+          ) : (
+            <div className="p-4 rounded-xl bg-[#F7F7FA] border border-[#E8E7EF] text-xs text-[#777787] text-center">
+              Pairing requires the local Shortify backend server to be online on this PC.
             </div>
-          ) : null}
+          )}
         </div>
       </div>
     </div>

@@ -265,6 +265,25 @@ def delete_project(project_id: str):
     ok = delete_project_by_id(project_id)
     return {"success": ok}
 
+class RenameProjectRequest(BaseModel):
+    name: str
+
+@app.patch("/api/projects/{project_id}")
+def rename_project(project_id: str, req: RenameProjectRequest):
+    new_name = (req.name or "").strip()
+    if not new_name:
+        raise HTTPException(status_code=400, detail="Project name cannot be empty")
+    proj = get_project_by_id(project_id)
+    if not proj:
+        raise HTTPException(status_code=404, detail="Project not found")
+    settings = proj.get("settings") or {}
+    settings["name"] = new_name
+    proj["name"] = new_name
+    proj["settings"] = settings
+    proj["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ")
+    save_project(proj)
+    return get_project_by_id(project_id)
+
 @app.post("/api/projects")
 async def create_project(
     request: Request,
@@ -422,22 +441,38 @@ def get_project_visual_analysis(project_id: str):
 # -------------------------------------------------------------
 @app.patch("/api/clips/{clip_id}")
 def update_clip_endpoint(clip_id: str, updates: Dict[str, Any]):
-    updates["id"] = clip_id
-    updates["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ")
-    save_clip(updates)
-    return {"success": True}
+    existing = get_clip_by_id(clip_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Clip not found")
+    merged = {**existing, **updates}
+    merged["id"] = clip_id
+    if "start_time" in updates or "end_time" in updates:
+        merged["duration"] = max(1.0, float(merged["end_time"]) - float(merged["start_time"]))
+    merged["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ")
+    save_clip(merged)
+    return get_clip_by_id(clip_id)
+
+@app.delete("/api/clips/{clip_id}")
+def delete_clip_endpoint(clip_id: str):
+    existing = get_clip_by_id(clip_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Clip not found")
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM clips WHERE id = ?", (clip_id,))
+    conn.commit()
+    conn.close()
+    return {"success": True, "id": clip_id}
 
 @app.post("/api/clips/{clip_id}/render")
 def re_render_clip(clip_id: str, updates: Optional[Dict[str, Any]] = None):
     conn = get_db_connection()
     cursor = conn.cursor()
-    cursor.execute("SELECT * FROM clips WHERE id = ?", (clip_id,))
-    row = cursor.fetchone()
-    if not row:
+    clip = get_clip_by_id(clip_id)
+    if not clip:
         conn.close()
         raise HTTPException(status_code=404, detail="Clip not found")
 
-    clip = dict(row)
     project_id = clip["project_id"]
     cursor.execute("SELECT source_video_path FROM projects WHERE id = ?", (project_id,))
     proj_row = cursor.fetchone()
@@ -450,6 +485,8 @@ def re_render_clip(clip_id: str, updates: Optional[Dict[str, Any]] = None):
     if updates:
         for k, v in updates.items():
             clip[k] = v
+        if "start_time" in updates or "end_time" in updates:
+            clip["duration"] = max(1.0, float(clip["end_time"]) - float(clip["start_time"]))
 
     out_name = f"{clip_id}.mp4"
     out_path = str(OUTPUTS_DIR / out_name)
@@ -497,6 +534,12 @@ def re_render_clip(clip_id: str, updates: Optional[Dict[str, Any]] = None):
             )
             crop_keyframes = plan.get("crop_keyframes") or None
 
+    render_resolution = (
+        clip.get("resolution")
+        if clip.get("resolution") in ("720p", "1080p")
+        else "1080p"
+    )
+
     ok = render_clip_mp4(
         source_video_path=source_path,
         output_mp4_path=out_path,
@@ -507,7 +550,7 @@ def re_render_clip(clip_id: str, updates: Optional[Dict[str, Any]] = None):
         crop_y=float(clip.get("crop_y", 0)),
         zoom=float(clip.get("zoom", 1.0)),
         speech_volume=int(clip.get("speech_volume", 100)),
-        resolution="1080p",
+        resolution=render_resolution,
         subtitles_enabled=bool(clip.get("subtitles_enabled", True)),
         segments=segments,
         caption_style=clip.get("caption_style", "animated"),
@@ -522,12 +565,13 @@ def re_render_clip(clip_id: str, updates: Optional[Dict[str, Any]] = None):
         raise HTTPException(status_code=500, detail="Clip rendering failed with FFmpeg")
 
     clip["video_path"] = f"outputs/{out_name}"
+    if clip.get("has_facecam"):
+        clip["viral_video_path"] = f"outputs/{out_name}"
     clip["status"] = "exported"
     clip["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ")
     save_clip(clip)
 
-    clip["video_url"] = f"/media/{clip['video_path']}"
-    return clip
+    return get_clip_by_id(clip_id)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 

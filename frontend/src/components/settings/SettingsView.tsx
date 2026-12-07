@@ -1,30 +1,33 @@
-import React, { useState } from 'react';
-import { SystemSettings } from '../../types';
-import { Language, translations } from '../../i18n/translations';
-import { 
-  Cpu, 
-  HardDrive, 
-  Key, 
-  Sparkles, 
-  CheckCircle2, 
-  AlertCircle, 
-  ShieldCheck, 
-  Trash2, 
-  Globe, 
-  Save, 
-  Layers,
-  Info
+import React, { useState, useEffect } from 'react';
+import {
+  Cpu,
+  HardDrive,
+  Key,
+  Sparkles,
+  CheckCircle2,
+  ShieldCheck,
+  Globe,
+  Save,
+  User,
+  Type,
+  Download,
+  Sliders,
+  Info,
 } from 'lucide-react';
+import { AspectRatio, CaptionStyle, Project, SystemSettings } from '../../types';
+import { Language, translations } from '../../i18n/translations';
 
 interface SettingsViewProps {
   settings: SystemSettings;
-  onSave: (newSettings: Partial<SystemSettings>) => void;
+  projects: Project[];
+  onSave: (newSettings: Partial<SystemSettings>) => Promise<void> | void;
   lang: Language;
   onToggleLang: () => void;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   settings: initialSettings,
+  projects,
   onSave,
   lang,
   onToggleLang,
@@ -32,234 +35,376 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const t = translations[lang];
   const [settings, setSettings] = useState<SystemSettings>(initialSettings);
   const [savedSuccess, setSavedSuccess] = useState(false);
-  const [clearedCache, setClearedCache] = useState(false);
 
-  const handleSave = () => {
-    onSave(settings);
+  useEffect(() => {
+    setSettings(initialSettings);
+  }, [initialSettings]);
+
+  const handleSave = async () => {
+    await onSave(settings);
     setSavedSuccess(true);
     setTimeout(() => setSavedSuccess(false), 2000);
   };
 
-  const handleClearCache = () => {
-    setClearedCache(true);
-    setTimeout(() => setClearedCache(false), 2500);
-  };
+  const totalProjectBytes = projects.reduce((sum, p) => sum + (p.disk_usage_bytes || 0), 0);
+  const totalProjectMb = (totalProjectBytes / (1024 * 1024)).toFixed(1);
 
   return (
-    <div className="max-w-4xl mx-auto py-8 px-4 sm:px-6 space-y-6">
+    <div className="max-w-4xl mx-auto py-7 px-4 sm:px-6 space-y-6 animate-fadeIn">
       {/* Header */}
-      <div className="border-b border-zinc-200 pb-5 flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E8E7EF] pb-5">
         <div>
-          <h1 className="text-2xl font-bold text-zinc-900 tracking-tight">
-            {t.settingsTitle}
-          </h1>
-          <p className="text-xs text-zinc-500 mt-1">
-            {t.settingsSubtitle}
+          <h1 className="font-heading text-2xl font-bold text-[#171721]">Settings</h1>
+          <p className="text-sm text-[#777787] mt-1">
+            Configure creator profile, default project & caption preferences, AI engines, and local storage.
           </p>
         </div>
 
         <button
           type="button"
           onClick={handleSave}
-          className="flex items-center gap-1.5 px-4 py-2 bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-semibold rounded-xl shadow-xs transition-colors"
+          className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#8057F5] hover:bg-[#6F44EB] text-white text-xs font-semibold rounded-[10px] shadow-violet transition-colors self-start sm:self-auto"
         >
-          {savedSuccess ? <CheckCircle2 className="w-4 h-4 text-emerald-400" /> : <Save className="w-4 h-4" />}
-          <span>{savedSuccess ? 'Saved' : t.saveBtn}</span>
+          {savedSuccess ? <CheckCircle2 className="w-4 h-4" /> : <Save className="w-4 h-4" />}
+          <span>{savedSuccess ? 'Settings Saved' : 'Save Settings'}</span>
         </button>
       </div>
 
-      {/* 1. Hardware Profile (Windows 11, Intel Integrated, 8 GB RAM) */}
-      <div className="bg-white rounded-2xl border border-zinc-200 p-6 shadow-card space-y-4">
+      {/* 1. Profile & Appearance */}
+      <div className="bg-white rounded-2xl border border-[#E8E7EF] p-6 shadow-card space-y-5">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-zinc-100 flex items-center justify-center text-zinc-700">
-            <Cpu className="w-5 h-5" />
+          <div className="w-9 h-9 rounded-xl bg-[#F3EEFF] text-[#8057F5] flex items-center justify-center">
+            <User className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="text-sm font-semibold text-zinc-900">{t.hardwareStatus}</h2>
-            <p className="text-xs text-zinc-500">Windows 11 • Intel Integrated Graphics • 8 GB RAM System Profile</p>
-          </div>
-        </div>
-
-        <div className="bg-zinc-50 rounded-xl p-4 border border-zinc-100 text-xs text-zinc-600 space-y-2">
-          <p className="flex items-center gap-2 text-zinc-800 font-medium">
-            <ShieldCheck className="w-4 h-4 text-emerald-600" />
-            <span>Optimal Single-Worker Architecture Active</span>
-          </p>
-          <p className="leading-relaxed text-zinc-500">
-            {t.ramNotice} Only 1 heavy video processing job runs at a time to prevent RAM exhaustion and preserve system fluidity.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-          <div className="p-3 border border-zinc-200 rounded-xl">
-            <span className="text-[11px] text-zinc-400 block mb-1">Parallel Job Limit</span>
-            <span className="text-sm font-semibold text-zinc-900">1 Heavy Job at a Time</span>
-          </div>
-
-          <div className="p-3 border border-zinc-200 rounded-xl">
-            <span className="text-[11px] text-zinc-400 block mb-1">FFmpeg Acceleration</span>
-            <span className="text-sm font-semibold text-zinc-900">CPU libx264 Fast Preset</span>
-          </div>
-        </div>
-      </div>
-
-      {/* 2. Whisper Speech Engine */}
-      <div className="bg-white rounded-2xl border border-zinc-200 p-6 shadow-card space-y-4">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-brand-50 flex items-center justify-center text-brand-600">
-            <Sparkles className="w-5 h-5" />
-          </div>
-          <div>
-            <h2 className="text-sm font-semibold text-zinc-900">{t.whisperModel}</h2>
-            <p className="text-xs text-zinc-500">Select model weight according to available memory</p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          {[
-            { id: 'tiny', name: 'Tiny Model', desc: t.whisperTiny, ram: '~500 MB RAM' },
-            { id: 'base', name: 'Base Model', desc: t.whisperBase, ram: '~1 GB RAM (Default)' },
-            { id: 'small', name: 'Small Model', desc: t.whisperSmall, ram: '~2 GB RAM' },
-          ].map(m => (
-            <button
-              key={m.id}
-              type="button"
-              onClick={() => setSettings({ ...settings, whisper_model: m.id as any })}
-              className={`p-3.5 rounded-xl border text-left transition-all ${
-                settings.whisper_model === m.id
-                  ? 'border-zinc-900 bg-zinc-50 ring-1 ring-zinc-900 font-semibold'
-                  : 'border-zinc-200 bg-white hover:border-zinc-300'
-              }`}
-            >
-              <div className="text-xs text-zinc-900 mb-1">{m.name}</div>
-              <div className="text-[11px] text-zinc-500 leading-snug">{m.desc}</div>
-              <div className="text-[10px] text-zinc-400 mt-2 font-mono">{m.ram}</div>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* 3. Hybrid AI Cloud Keys (Optional, Privacy-First) */}
-      <div className="bg-white rounded-2xl border border-zinc-200 p-6 shadow-card space-y-4">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-purple-50 flex items-center justify-center text-purple-600">
-            <Key className="w-5 h-5" />
-          </div>
-          <div>
-            <h2 className="text-sm font-semibold text-zinc-900">{t.cloudAiHeading}</h2>
-            <p className="text-xs text-zinc-500">Free tier cloud acceleration for fast hook analysis (Optional)</p>
-          </div>
-        </div>
-
-        <div className="p-3.5 bg-amber-50/60 rounded-xl border border-amber-200/60 text-xs text-amber-800 leading-relaxed flex items-start gap-2">
-          <Info className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
-          <div>
-            <span className="font-semibold">Privacy Promise: </span>
-            {t.cloudAiDesc} Video frames are never uploaded.
-          </div>
-        </div>
-
-        <div className="space-y-4">
-          <div className="p-3.5 bg-zinc-50 rounded-xl border border-zinc-200 flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-              <div>
-                <span className="text-xs font-semibold text-zinc-900">Google Gemini 3.5 Flash-Lite</span>
-                <p className="text-[11px] text-zinc-500">Accelerates viral hook detection to &lt;2s while keeping processing 100% free</p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setSettings({ ...settings, cloud_enabled: !settings.cloud_enabled })}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                settings.cloud_enabled !== false
-                  ? 'bg-emerald-600 text-white'
-                  : 'bg-zinc-200 text-zinc-600'
-              }`}
-            >
-              {settings.cloud_enabled !== false ? 'Enabled' : 'Disabled'}
-            </button>
-          </div>
-
-          <div>
-            <div className="flex items-center justify-between mb-1">
-              <label className="text-xs font-medium text-zinc-700">
-                Google Gemini API Key
-              </label>
-              {(settings.gemini_api_key || settings.cloud_gemini_key) && (
-                <span className="text-[10px] font-mono text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full font-medium">
-                  ✓ Configured & Verified
-                </span>
-              )}
-            </div>
-            <input
-              type="password"
-              value={settings.gemini_api_key || settings.cloud_gemini_key || ''}
-              onChange={(e) => {
-                const val = e.target.value;
-                setSettings({ ...settings, gemini_api_key: val, cloud_gemini_key: val });
-              }}
-              placeholder="AQ... or AIzaSy..."
-              className="w-full px-3 py-2 text-xs border border-zinc-200 rounded-xl font-mono focus:outline-none focus:ring-2 focus:ring-zinc-900"
-            />
-            <p className="text-[10px] text-zinc-400 mt-1">
-              Used strictly for rapid transcript analysis & hook detection. Audio/video media remains local on your machine.
+            <h2 className="font-heading text-sm font-semibold text-[#171721]">
+              Profile & Appearance
+            </h2>
+            <p className="text-xs text-[#777787]">
+              Personalize your studio greeting and interface language
             </p>
           </div>
         </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-xs font-medium text-[#171721] mb-1.5">
+              Creator Display Name
+            </label>
+            <input
+              type="text"
+              value={settings.creator_name || ''}
+              onChange={(e) => setSettings({ ...settings, creator_name: e.target.value })}
+              placeholder="e.g., Alex or Studio Team"
+              className="w-full px-3.5 py-2 rounded-[10px] border border-[#E8E7EF] text-sm text-[#171721] focus:outline-none focus:border-[#8057F5]"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-[#171721] mb-1.5">
+              Interface Language
+            </label>
+            <button
+              type="button"
+              onClick={onToggleLang}
+              className="w-full px-3.5 py-2 rounded-[10px] border border-[#E8E7EF] bg-[#F7F7FA] hover:bg-[#EAE9F2] text-xs font-semibold text-[#171721] flex items-center justify-between transition-colors"
+            >
+              <span className="inline-flex items-center gap-2">
+                <Globe className="w-4 h-4 text-[#8057F5]" />
+                <span>{lang === 'en' ? 'English (Active)' : 'हिन्दी / Hindi (Active)'}</span>
+              </span>
+              <span className="text-[#8057F5]">Switch</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="p-3 rounded-xl bg-[#F7F7FA] border border-[#E8E7EF] text-xs text-[#777787]">
+          Studio workspace uses Shortify&apos;s dual-mode visual architecture: light dashboard surface (`#F7F7FA`) and dark non-linear Video Editing Studio (`#11121A`).
+        </div>
       </div>
 
-      {/* 4. Local Storage & Scratch Disk */}
-      <div className="bg-white rounded-2xl border border-zinc-200 p-6 shadow-card space-y-4">
+      {/* 2. Video & Subtitle Defaults */}
+      <div className="bg-white rounded-2xl border border-[#E8E7EF] p-6 shadow-card space-y-5">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-zinc-100 flex items-center justify-center text-zinc-700">
+          <div className="w-9 h-9 rounded-xl bg-[#F3EEFF] text-[#8057F5] flex items-center justify-center">
+            <Sliders className="w-5 h-5" />
+          </div>
+          <div>
+            <h2 className="font-heading text-sm font-semibold text-[#171721]">
+              Default Video & Subtitle Preferences
+            </h2>
+            <p className="text-xs text-[#777787]">
+              Applied automatically whenever you open New Project or the Editing Studio
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div>
+            <label className="block text-xs font-medium text-[#171721] mb-1.5">
+              Default Aspect Ratio
+            </label>
+            <select
+              value={settings.default_aspect_ratio || '9:16'}
+              onChange={(e) =>
+                setSettings({ ...settings, default_aspect_ratio: e.target.value as AspectRatio })
+              }
+              className="w-full px-3 py-2 rounded-[10px] border border-[#E8E7EF] bg-white text-xs text-[#171721]"
+            >
+              <option value="9:16">9:16 Vertical</option>
+              <option value="1:1">1:1 Square</option>
+              <option value="16:9">16:9 Landscape</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-[#171721] mb-1.5">
+              Clip Length Preset
+            </label>
+            <select
+              value={settings.default_clip_duration || '30-60'}
+              onChange={(e) =>
+                setSettings({
+                  ...settings,
+                  default_clip_duration: e.target.value as '15-30' | '30-60' | '60-90',
+                })
+              }
+              className="w-full px-3 py-2 rounded-[10px] border border-[#E8E7EF] bg-white text-xs text-[#171721]"
+            >
+              <option value="15-30">15–30 seconds</option>
+              <option value="30-60">30–60 seconds</option>
+              <option value="60-90">60–90 seconds</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="flex items-center gap-1 text-xs font-medium text-[#171721] mb-1.5">
+              <Type className="w-3.5 h-3.5 text-[#777787]" />
+              Caption Style
+            </label>
+            <select
+              value={settings.default_caption_style || 'animated'}
+              onChange={(e) =>
+                setSettings({
+                  ...settings,
+                  default_caption_style: e.target.value as CaptionStyle,
+                })
+              }
+              className="w-full px-3 py-2 rounded-[10px] border border-[#E8E7EF] bg-white text-xs text-[#171721]"
+            >
+              <option value="animated">Karaoke Animated</option>
+              <option value="premium">Premium Boxed</option>
+              <option value="basic">Clean Minimal</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-[#171721] mb-1.5">
+              Subtitle Language
+            </label>
+            <select
+              value={settings.default_subtitle_language || 'en'}
+              onChange={(e) =>
+                setSettings({ ...settings, default_subtitle_language: e.target.value })
+              }
+              className="w-full px-3 py-2 rounded-[10px] border border-[#E8E7EF] bg-white text-xs text-[#171721]"
+            >
+              <option value="en">English</option>
+              <option value="hi">Hindi (हिन्दी)</option>
+              <option value="es">Spanish</option>
+              <option value="fr">French</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      {/* 3. Export & Speech Engine */}
+      <div className="bg-white rounded-2xl border border-[#E8E7EF] p-6 shadow-card space-y-5">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-xl bg-[#F3EEFF] text-[#8057F5] flex items-center justify-center">
+            <Download className="w-5 h-5" />
+          </div>
+          <div>
+            <h2 className="font-heading text-sm font-semibold text-[#171721]">
+              Export & Speech Recognition Engine
+            </h2>
+            <p className="text-xs text-[#777787]">
+              Configure default MP4 render resolution and Faster-Whisper INT8 model footprint
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {(
+            [
+              { id: '1080p' as const, title: '1080p Full HD', desc: 'Sharpest studio quality (1080×1920 vertical)' },
+              { id: '720p' as const, title: '720p HD', desc: 'Faster FFmpeg CPU encoding & smaller files' },
+            ]
+          ).map((resOpt) => {
+            const active = (settings.default_export_resolution || '1080p') === resOpt.id;
+            return (
+              <button
+                key={resOpt.id}
+                type="button"
+                onClick={() =>
+                  setSettings({ ...settings, default_export_resolution: resOpt.id })
+                }
+                className={`p-3.5 rounded-xl border text-left transition-colors ${
+                  active
+                    ? 'border-[#8057F5] bg-[#F3EEFF]/50'
+                    : 'border-[#E8E7EF] bg-white hover:border-[#A78BFA]/60'
+                }`}
+              >
+                <div className="text-xs font-semibold text-[#171721]">{resOpt.title}</div>
+                <div className="text-[11px] text-[#777787] mt-0.5">{resOpt.desc}</div>
+              </button>
+            );
+          })}
+        </div>
+
+        <div>
+          <label className="flex items-center gap-1.5 text-xs font-medium text-[#171721] mb-2">
+            <Sparkles className="w-3.5 h-3.5 text-[#8057F5]" />
+            <span>{t.whisperModel}</span>
+          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {[
+              { id: 'tiny', name: 'Tiny', desc: t.whisperTiny, ram: '~500 MB RAM' },
+              { id: 'base', name: 'Base', desc: t.whisperBase, ram: '~1 GB RAM' },
+              { id: 'small', name: 'Small', desc: t.whisperSmall, ram: '~2 GB RAM' },
+            ].map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() =>
+                  setSettings({ ...settings, whisper_model: m.id as 'tiny' | 'base' | 'small' })
+                }
+                className={`p-3.5 rounded-xl border text-left transition-colors ${
+                  settings.whisper_model === m.id
+                    ? 'border-[#8057F5] bg-[#F3EEFF]/50'
+                    : 'border-[#E8E7EF] bg-white hover:border-[#A78BFA]/60'
+                }`}
+              >
+                <div className="text-xs font-semibold text-[#171721]">{m.name}</div>
+                <div className="text-[11px] text-[#777787] mt-0.5">{m.desc}</div>
+                <div className="text-[10px] text-[#8057F5] mt-2 font-mono">{m.ram}</div>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* 4. Optional Hybrid Cloud Key */}
+      <div className="bg-white rounded-2xl border border-[#E8E7EF] p-6 shadow-card space-y-4">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-xl bg-[#F3EEFF] text-[#8057F5] flex items-center justify-center">
+            <Key className="w-5 h-5" />
+          </div>
+          <div>
+            <h2 className="font-heading text-sm font-semibold text-[#171721]">
+              {t.cloudAiHeading}
+            </h2>
+            <p className="text-xs text-[#777787]">
+              Optional text-only transcript hook acceleration (video media stays local)
+            </p>
+          </div>
+        </div>
+
+        <div className="p-3 rounded-xl bg-[#F59E0B]/10 border border-[#F59E0B]/25 text-xs text-[#171721] flex items-start gap-2">
+          <Info className="w-4 h-4 text-[#F59E0B] shrink-0 mt-0.5" />
+          <span>{t.cloudAiDesc}</span>
+        </div>
+
+        <div className="flex items-center justify-between p-3.5 rounded-xl bg-[#F7F7FA] border border-[#E8E7EF]">
+          <div>
+            <div className="text-xs font-semibold text-[#171721]">
+              Hybrid Gemini Transcript Scoring
+            </div>
+            <div className="text-[11px] text-[#777787]">
+              Falls back automatically to local heuristic scoring when disabled or offline
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSettings({ ...settings, cloud_enabled: !settings.cloud_enabled })}
+            className={`px-3 py-1.5 rounded-[9px] text-xs font-semibold transition-colors ${
+              settings.cloud_enabled !== false
+                ? 'bg-[#22C55E] text-white'
+                : 'bg-white border border-[#E8E7EF] text-[#777787]'
+            }`}
+          >
+            {settings.cloud_enabled !== false ? 'Enabled' : 'Disabled'}
+          </button>
+        </div>
+
+        <div>
+          <label className="block text-xs font-medium text-[#171721] mb-1.5">
+            Google Gemini API Key
+          </label>
+          <input
+            type="password"
+            value={settings.gemini_api_key || settings.cloud_gemini_key || ''}
+            onChange={(e) =>
+              setSettings({
+                ...settings,
+                gemini_api_key: e.target.value,
+                cloud_gemini_key: e.target.value,
+              })
+            }
+            placeholder="AIza..."
+            className="w-full px-3 py-2 text-xs border border-[#E8E7EF] rounded-[10px] font-mono focus:outline-none focus:border-[#8057F5]"
+          />
+        </div>
+      </div>
+
+      {/* 5. Hardware & Storage Telemetry */}
+      <div className="bg-white rounded-2xl border border-[#E8E7EF] p-6 shadow-card space-y-4">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-xl bg-[#F7F7FA] text-[#171721] border border-[#E8E7EF] flex items-center justify-center">
             <HardDrive className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="text-sm font-semibold text-zinc-900">{t.storageHeading}</h2>
-            <p className="text-xs text-zinc-500">Local disk usage and temporary scratch folders</p>
+            <h2 className="font-heading text-sm font-semibold text-[#171721]">
+              Storage & Hardware Profile
+            </h2>
+            <p className="text-xs text-[#777787]">
+              Local disk capacity and 8 GB RAM safe execution settings
+            </p>
           </div>
         </div>
 
-        <div className="flex items-center justify-between p-4 bg-zinc-50 rounded-xl border border-zinc-100">
-          <div>
-            <span className="text-xs font-semibold text-zinc-900">Drive C: Available</span>
-            <div className="text-xs text-zinc-500 mt-0.5">
-              {settings.disk_free_gb || 194} GB free of {settings.disk_total_gb || 475} GB total
-            </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+          <div className="p-3.5 rounded-xl bg-[#F7F7FA] border border-[#E8E7EF]">
+            <span className="text-[11px] text-[#777787] block">Drive Free Space</span>
+            <span className="font-heading text-base font-bold text-[#171721] tabular-nums">
+              {settings.disk_free_gb ? `${settings.disk_free_gb} GB` : '—'}
+            </span>
+            {settings.disk_total_gb ? (
+              <span className="text-[10px] text-[#777787] block">
+                of {settings.disk_total_gb} GB total
+              </span>
+            ) : null}
           </div>
 
-          <button
-            type="button"
-            onClick={handleClearCache}
-            className="flex items-center gap-1.5 px-3 py-1.5 border border-zinc-200 hover:border-zinc-300 bg-white text-zinc-700 text-xs font-medium rounded-lg transition-colors shadow-2xs"
-          >
-            <Trash2 className="w-3.5 h-3.5 text-zinc-400" />
-            <span>{clearedCache ? 'Cache Cleaned!' : t.clearCacheBtn}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* 5. Interface Language */}
-      <div className="bg-white rounded-2xl border border-zinc-200 p-6 shadow-card space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-zinc-100 flex items-center justify-center text-zinc-700">
-              <Globe className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-sm font-semibold text-zinc-900">Application Language</h2>
-              <p className="text-xs text-zinc-500">English & Hindi (हिन्दी) full native localization</p>
-            </div>
+          <div className="p-3.5 rounded-xl bg-[#F7F7FA] border border-[#E8E7EF]">
+            <span className="text-[11px] text-[#777787] block">Tracked Project Data</span>
+            <span className="font-heading text-base font-bold text-[#171721] tabular-nums">
+              {totalProjectBytes > 0 ? `${totalProjectMb} MB` : `${projects.length} projects`}
+            </span>
+            <span className="text-[10px] text-[#777787] block">Delete unused projects to reclaim space</span>
           </div>
 
-          <button
-            type="button"
-            onClick={onToggleLang}
-            className="px-4 py-2 border border-zinc-200 hover:border-zinc-300 rounded-xl bg-white text-xs font-semibold text-zinc-800 transition-colors shadow-2xs"
-          >
-            Switch to {lang === 'en' ? 'हिन्दी (Hindi)' : 'English'}
-          </button>
+          <div className="p-3.5 rounded-xl bg-[#F7F7FA] border border-[#E8E7EF]">
+            <span className="text-[11px] text-[#777787] block">Concurrency Profile</span>
+            <span className="font-heading text-base font-bold text-[#171721] inline-flex items-center gap-1.5">
+              <Cpu className="w-4 h-4 text-[#8057F5]" />
+              {settings.max_parallel_jobs || 1} Job Lock
+            </span>
+            <span className="text-[10px] text-[#777787] flex items-center gap-1 mt-0.5 text-[#22C55E]">
+              <ShieldCheck className="w-3 h-3" />
+              FFmpeg libx264 Fast
+            </span>
+          </div>
         </div>
       </div>
     </div>

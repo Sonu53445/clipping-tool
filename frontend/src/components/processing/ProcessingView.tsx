@@ -1,28 +1,30 @@
 import React, { useState } from 'react';
-import { Project, StageInfo } from '../../types';
-import { Language, translations } from '../../i18n/translations';
-import { 
-  CheckCircle2, 
-  Circle, 
-  Clock, 
-  AlertCircle, 
-  ChevronDown, 
-  ChevronUp, 
-  Terminal, 
-  XOctagon, 
+import {
+  CheckCircle2,
+  Circle,
+  AlertCircle,
+  ChevronDown,
+  ChevronUp,
+  Terminal,
+  XOctagon,
   RefreshCw,
-  Sparkles,
   ArrowLeft,
   UploadCloud,
-  FileVideo,
-  XCircle
+  XCircle,
+  Loader2,
+  Film,
+  Youtube,
+  ShieldCheck,
 } from 'lucide-react';
+import { Project } from '../../types';
+import { Language, translations } from '../../i18n/translations';
 
 interface ProcessingViewProps {
   project: Project;
   onCancel: () => void;
   onResume?: (projectId: string) => void;
   onBackToCreate: (sourceType?: 'youtube' | 'upload') => void;
+  onBackToOverview: () => void;
   lang: Language;
 }
 
@@ -31,6 +33,7 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
   onCancel,
   onResume,
   onBackToCreate,
+  onBackToOverview,
   lang,
 }) => {
   const t = translations[lang];
@@ -43,11 +46,13 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
   const isFailed = project.status === 'failed';
   const isCancelled = project.status === 'cancelled';
   const isProcessing = project.status === 'processing';
+  const progressValue = Math.max(0, Math.min(100, project.progress ?? 0));
 
-  // Stage 3 Whisper real-time details extraction
-  const stage3 = stages.find(s => s.stage_key === 'stage_3' || s.name.toLowerCase().includes('whisper'));
+  const stage3 = stages.find(
+    (s) => s.stage_key === 'stage_3' || s.name.toLowerCase().includes('whisper')
+  );
   const isTranscribing = stage3?.status === 'in_progress';
-  
+
   let chunkCurrent: number | null = null;
   let chunkTotal: number | null = null;
   let elapsedStr: string | null = null;
@@ -81,16 +86,16 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
   };
 
   return (
-    <div className="max-w-4xl mx-auto py-8 px-4 space-y-6">
-      {/* Top Header */}
-      <div className="flex items-center justify-between">
+    <div className="max-w-4xl mx-auto py-7 px-4 sm:px-6 space-y-6 animate-fadeIn">
+      {/* Top Action Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <button
           type="button"
-          onClick={() => onBackToCreate()}
-          className="flex items-center gap-1.5 text-xs font-medium text-zinc-500 hover:text-zinc-900 transition-colors"
+          onClick={onBackToOverview}
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#777787] hover:text-[#171721] transition-colors"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
-          <span>Back to Dashboard</span>
+          <span>Back to Overview</span>
         </button>
 
         <div className="flex items-center gap-2">
@@ -99,7 +104,7 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
               type="button"
               onClick={handleCancelClick}
               disabled={isCancelling}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 rounded-lg transition-colors disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#EF4444] bg-[#EF4444]/10 hover:bg-[#EF4444]/15 rounded-[10px] transition-colors disabled:opacity-50"
             >
               <XOctagon className="w-3.5 h-3.5" />
               <span>{isCancelling ? 'Cancelling...' : t.cancelJob}</span>
@@ -111,7 +116,7 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
               type="button"
               onClick={handleResumeClick}
               disabled={isResuming}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-zinc-900 hover:bg-zinc-800 rounded-lg transition-colors shadow-xs disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#8057F5] hover:bg-[#6F44EB] rounded-[10px] transition-colors shadow-subtle disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isResuming ? 'animate-spin' : ''}`} />
               <span>{isResuming ? 'Resuming...' : 'Resume from Checkpoint'}</span>
@@ -122,247 +127,254 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
             <button
               type="button"
               onClick={() => onBackToCreate()}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-zinc-700 hover:text-zinc-900 bg-zinc-100 hover:bg-zinc-200 rounded-lg transition-colors"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#171721] bg-white border border-[#E8E7EF] hover:bg-[#F7F7FA] rounded-[10px] transition-colors"
             >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>Create New Project</span>
+              <span>New Project</span>
             </button>
           )}
         </div>
       </div>
 
-      {/* Main Processing Card */}
-      <div className="bg-white rounded-2xl border border-zinc-200 shadow-card p-6 sm:p-8 space-y-6">
+      {/* Main Workspace Card */}
+      <div className="bg-white rounded-2xl border border-[#E8E7EF] shadow-card p-6 sm:p-7 space-y-6">
+        {/* Project Header + Thumbnail */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              {isProcessing && (
-                <>
-                  <span className="w-2.5 h-2.5 rounded-full bg-brand-600 animate-ping" />
-                  <span className="text-xs font-semibold uppercase tracking-wider text-brand-600">
-                    Pipeline Active
-                  </span>
-                </>
+          <div className="flex items-start gap-4 min-w-0">
+            <div className="w-24 h-16 rounded-xl bg-[#11121A] border border-[#E8E7EF] overflow-hidden shrink-0 flex items-center justify-center">
+              {project.settings?.source_thumbnail ? (
+                <img
+                  src={project.settings.source_thumbnail}
+                  alt={project.name}
+                  className="w-full h-full object-cover"
+                />
+              ) : project.settings?.source_type === 'youtube' ? (
+                <Youtube className="w-6 h-6 text-[#EF4444]" />
+              ) : (
+                <Film className="w-6 h-6 text-[#A78BFA]" />
               )}
-              {isFailed && (
-                <>
-                  <span className="w-2.5 h-2.5 rounded-full bg-red-600" />
-                  <span className="text-xs font-semibold uppercase tracking-wider text-red-600">
+            </div>
+
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 mb-1">
+                {isProcessing && (
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#8057F5]">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    Processing Pipeline Active
+                  </span>
+                )}
+                {isFailed && (
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#EF4444]">
+                    <AlertCircle className="w-3.5 h-3.5" />
                     Processing Failed
                   </span>
-                </>
-              )}
-              {isCancelled && (
-                <>
-                  <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
-                  <span className="text-xs font-semibold uppercase tracking-wider text-amber-600">
-                    Processing Cancelled
+                )}
+                {isCancelled && (
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#F59E0B]">
+                    <XCircle className="w-3.5 h-3.5" />
+                    Cancelled
                   </span>
-                </>
-              )}
-            </div>
+                )}
+              </div>
 
-            <h2 className="text-xl font-bold text-zinc-900">
-              {project.name || 'Video Clip Project'}
-            </h2>
-            <p className="text-xs text-zinc-500 mt-1">
-              {isFailed
-                ? 'Processing stopped due to an error. See details below.'
-                : isCancelled
-                ? 'Job was stopped by user request. Partial files cleaned up.'
-                : t.processingTitle}
-            </p>
+              <h1 className="font-heading text-lg sm:text-xl font-bold text-[#171721] truncate">
+                {project.name || 'Video Clip Project'}
+              </h1>
+              <p className="text-xs text-[#777787] mt-0.5 truncate">
+                {project.settings?.category || 'General'} • Target{' '}
+                {project.settings?.clip_count || 3} clip(s) ({project.settings?.aspect_ratios?.[0] || '9:16'})
+              </p>
+            </div>
           </div>
 
-          <div className="text-right">
-            <div className={`text-3xl font-extrabold tracking-tight ${
-              isFailed ? 'text-red-600' : isCancelled ? 'text-amber-600' : 'text-zinc-900'
-            }`}>
-              {project.progress}%
+          <div className="sm:text-right shrink-0">
+            <div
+              className={`font-heading text-3xl font-bold tabular-nums ${
+                isFailed
+                  ? 'text-[#EF4444]'
+                  : isCancelled
+                  ? 'text-[#F59E0B]'
+                  : 'text-[#8057F5]'
+              }`}
+            >
+              {progressValue}%
             </div>
-            <div className="text-xs text-zinc-400 mt-0.5">
-              {t.overallProgress}
-            </div>
+            <div className="text-[11px] text-[#777787]">{t.overallProgress}</div>
           </div>
         </div>
 
-        {/* Overall Progress Bar */}
-        <div className="w-full bg-zinc-100 h-2.5 rounded-full overflow-hidden">
+        {/* Authentic Progress Bar */}
+        <div className="w-full bg-[#F7F7FA] border border-[#E8E7EF] h-2.5 rounded-full overflow-hidden">
           <div
             className={`h-full rounded-full transition-all duration-300 ease-out ${
-              isFailed ? 'bg-red-500' : isCancelled ? 'bg-amber-500' : 'bg-zinc-900'
+              isFailed ? 'bg-[#EF4444]' : isCancelled ? 'bg-[#F59E0B]' : 'bg-[#8057F5]'
             }`}
-            style={{ width: `${Math.max(project.progress, isFailed || isCancelled ? 10 : 3)}%` }}
+            style={{ width: `${progressValue}%` }}
           />
         </div>
 
-        {/* Prominent Error State Banner when Failed */}
+        {/* Error State */}
         {isFailed && (
-          <div className="p-4 rounded-xl bg-red-50 border border-red-200/80 text-xs text-red-800 space-y-3 animate-in fade-in duration-300">
+          <div className="p-4 rounded-xl bg-[#EF4444]/10 border border-[#EF4444]/25 text-xs space-y-3">
             <div className="flex items-start gap-3">
-              <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
-              <div className="space-y-1">
-                <div className="font-semibold text-red-900 text-sm">
-                  Video Ingestion / Pipeline Failed
+              <AlertCircle className="w-5 h-5 text-[#EF4444] shrink-0 mt-0.5" />
+              <div className="space-y-1.5 flex-1 min-w-0">
+                <div className="font-semibold text-[#171721] text-sm">
+                  Pipeline Execution Stopped
                 </div>
-                <div className="font-mono text-xs text-red-800 bg-red-100/70 p-2.5 rounded-lg border border-red-200/60 leading-relaxed">
-                  {project.error_message || 'An unexpected error occurred during execution.'}
+                <div className="font-mono text-xs text-[#EF4444] bg-white p-3 rounded-lg border border-[#EF4444]/20 leading-relaxed break-words">
+                  {project.error_message || 'An unexpected error occurred during processing.'}
                 </div>
               </div>
             </div>
 
-            {/* Action suggestions */}
-            <div className="pt-2 border-t border-red-200/70 flex flex-wrap gap-2.5 items-center">
+            <div className="pt-2 border-t border-[#EF4444]/20 flex flex-wrap gap-2 items-center">
               {onResume && (
                 <button
                   type="button"
                   onClick={handleResumeClick}
                   disabled={isResuming}
-                  className="px-4 py-2 bg-zinc-900 hover:bg-zinc-800 text-white rounded-xl text-xs font-semibold shadow-xs transition-colors flex items-center gap-1.5 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#8057F5] hover:bg-[#6F44EB] text-white rounded-[9px] text-xs font-semibold transition-colors disabled:opacity-50"
                 >
-                  <RefreshCw className={`w-3.5 h-3.5 text-brand-300 ${isResuming ? 'animate-spin' : ''}`} />
-                  <span>{isResuming ? 'Resuming...' : 'Resume from Last Checkpoint'}</span>
+                  <RefreshCw className={`w-3.5 h-3.5 ${isResuming ? 'animate-spin' : ''}`} />
+                  <span>{isResuming ? 'Resuming...' : 'Resume from Checkpoint'}</span>
                 </button>
               )}
 
               <button
                 type="button"
                 onClick={() => onBackToCreate('upload')}
-                className="px-3.5 py-2 bg-white border border-red-200 hover:border-red-300 text-red-700 rounded-xl text-xs font-medium transition-colors flex items-center gap-1.5"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-[#E8E7EF] hover:bg-[#F7F7FA] text-[#171721] rounded-[9px] text-xs font-medium transition-colors"
               >
-                <UploadCloud className="w-4 h-4 text-red-600" />
-                <span>Upload Local Video File Instead</span>
+                <UploadCloud className="w-3.5 h-3.5 text-[#8057F5]" />
+                <span>Upload Local Video File</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => onBackToCreate('youtube')}
-                className="px-3.5 py-2 bg-white border border-red-200 hover:border-red-300 text-red-700 rounded-xl text-xs font-medium transition-colors"
+                className="px-3.5 py-2 bg-white border border-[#E8E7EF] hover:bg-[#F7F7FA] text-[#171721] rounded-[9px] text-xs font-medium transition-colors"
               >
                 Try Different YouTube URL
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onBackToCreate()}
-                className="px-3 py-2 text-xs text-zinc-600 hover:text-zinc-900 transition-colors"
-              >
-                Back to Dashboard
               </button>
             </div>
           </div>
         )}
 
-        {/* Cancellation Notice Banner */}
+        {/* Cancelled State */}
         {isCancelled && (
-          <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-start gap-3">
-            <XCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-            <div>
-              <div className="font-semibold text-amber-900">Job Terminated by User</div>
-              <p className="mt-1 text-amber-700">
-                Child processes and background workers were stopped, and partial files are checkpointed to disk.
-              </p>
-              <div className="mt-3 flex flex-wrap gap-2.5 items-center">
+          <div className="p-4 rounded-xl bg-[#F59E0B]/10 border border-[#F59E0B]/30 text-xs flex items-start gap-3">
+            <XCircle className="w-5 h-5 text-[#F59E0B] shrink-0 mt-0.5" />
+            <div className="space-y-2.5">
+              <div>
+                <div className="font-semibold text-[#171721]">Job Cancelled by User</div>
+                <p className="text-[#777787] mt-0.5">
+                  Active worker tasks were halted and completed stages remain checkpointed on disk.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
                 {onResume && (
                   <button
                     type="button"
                     onClick={handleResumeClick}
                     disabled={isResuming}
-                    className="px-3.5 py-1.5 bg-zinc-900 hover:bg-zinc-800 text-white rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#8057F5] hover:bg-[#6F44EB] text-white rounded-[9px] text-xs font-semibold transition-colors"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${isResuming ? 'animate-spin' : ''}`} />
-                    <span>{isResuming ? 'Resuming...' : 'Resume Job from Last Checkpoint'}</span>
+                    <span>Resume from Checkpoint</span>
                   </button>
                 )}
                 <button
                   type="button"
-                  onClick={() => onBackToCreate()}
-                  className="px-3.5 py-1.5 bg-amber-900 text-white rounded-lg text-xs font-medium hover:bg-amber-800 transition-colors"
+                  onClick={onBackToOverview}
+                  className="px-3.5 py-1.5 bg-white border border-[#E8E7EF] text-[#171721] rounded-[9px] text-xs font-medium"
                 >
-                  Return to Dashboard
+                  Back to Overview
                 </button>
               </div>
             </div>
           </div>
         )}
 
-        {/* Real-time Whisper Transcription Dashboard Card */}
+        {/* Real-time Whisper Telemetry Card */}
         {isTranscribing && stage3 && (
-          <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-4 space-y-3 animate-in fade-in duration-200">
-            <div className="flex items-center justify-between">
+          <div className="bg-[#F7F7FA] border border-[#E8E7EF] rounded-xl p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-brand-600 animate-pulse" />
-                <span className="text-xs font-semibold text-zinc-900">
-                  Whisper Speech-to-Text Active
+                <Loader2 className="w-4 h-4 text-[#8057F5] animate-spin" />
+                <span className="text-xs font-semibold text-[#171721]">
+                  Whisper Speech-to-Text Running
                 </span>
-                <span className="px-2 py-0.5 rounded-full bg-zinc-200/80 text-[10px] font-mono text-zinc-700">
-                  Model: {whisperModelName} (INT8 CPU)
+                <span className="px-2 py-0.5 rounded-md bg-white border border-[#E8E7EF] text-[10px] font-mono text-[#777787]">
+                  {whisperModelName} • INT8 CPU
                 </span>
               </div>
-              <div className="text-xs font-mono font-bold text-brand-700">
-                Chunk Progress: {stage3.progress}%
-              </div>
+              <span className="text-xs font-semibold text-[#8057F5] tabular-nums">
+                {stage3.progress}% stage progress
+              </span>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              <div className="p-2.5 bg-white border border-zinc-200/70 rounded-lg">
-                <span className="text-[10px] uppercase tracking-wider text-zinc-400 block mb-0.5">Active Chunk</span>
-                <span className="text-sm font-semibold text-zinc-900">
-                  {chunkCurrent !== null && chunkTotal !== null ? `${chunkCurrent} / ${chunkTotal}` : 'Planning...'}
+              <div className="p-2.5 bg-white border border-[#E8E7EF] rounded-lg">
+                <span className="text-[10px] uppercase tracking-wider text-[#777787] block">
+                  Active Chunk
+                </span>
+                <span className="text-xs font-semibold text-[#171721] tabular-nums">
+                  {chunkCurrent !== null && chunkTotal !== null
+                    ? `${chunkCurrent} / ${chunkTotal}`
+                    : 'Initializing...'}
                 </span>
               </div>
-
-              <div className="p-2.5 bg-white border border-zinc-200/70 rounded-lg">
-                <span className="text-[10px] uppercase tracking-wider text-zinc-400 block mb-0.5">Completed</span>
-                <span className="text-sm font-semibold text-zinc-900">
-                  {chunkCurrent !== null ? Math.max(0, chunkCurrent - 1) : 0} chunks done
+              <div className="p-2.5 bg-white border border-[#E8E7EF] rounded-lg">
+                <span className="text-[10px] uppercase tracking-wider text-[#777787] block">
+                  Chunks Done
+                </span>
+                <span className="text-xs font-semibold text-[#171721] tabular-nums">
+                  {chunkCurrent !== null ? Math.max(0, chunkCurrent - 1) : 0}
                 </span>
               </div>
-
-              <div className="p-2.5 bg-white border border-zinc-200/70 rounded-lg">
-                <span className="text-[10px] uppercase tracking-wider text-zinc-400 block mb-0.5">Elapsed Time</span>
-                <span className="text-sm font-semibold text-zinc-900 font-mono">
-                  {elapsedStr || 'Processing...'}
+              <div className="p-2.5 bg-white border border-[#E8E7EF] rounded-lg">
+                <span className="text-[10px] uppercase tracking-wider text-[#777787] block">
+                  Elapsed
+                </span>
+                <span className="text-xs font-semibold text-[#171721] font-mono">
+                  {elapsedStr || 'Active'}
                 </span>
               </div>
-
-              <div className="p-2.5 bg-white border border-zinc-200/70 rounded-lg">
-                <span className="text-[10px] uppercase tracking-wider text-zinc-400 block mb-0.5">Checkpointing</span>
-                <span className="text-[11px] font-medium text-emerald-700 flex items-center gap-1 mt-0.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                  Auto-Recovery Ready
+              <div className="p-2.5 bg-white border border-[#E8E7EF] rounded-lg">
+                <span className="text-[10px] uppercase tracking-wider text-[#777787] block">
+                  Recovery
+                </span>
+                <span className="text-[11px] font-medium text-[#22C55E] inline-flex items-center gap-1">
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  Checkpointed
                 </span>
               </div>
             </div>
-
-            {stage3.detail && (
-              <div className="text-[11px] font-mono text-zinc-600 bg-white p-2 rounded-lg border border-zinc-200/60 flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
-                <span className="truncate">{stage3.detail}</span>
-              </div>
-            )}
           </div>
         )}
 
-        {/* Expandable Stages Header */}
-        <div className="pt-2">
+        {/* Stage Checklist */}
+        <div className="pt-2 border-t border-[#E8E7EF]">
           <button
             type="button"
             onClick={() => setStagesExpanded(!stagesExpanded)}
-            className="w-full flex items-center justify-between py-2 text-xs font-semibold text-zinc-700 hover:text-zinc-900 border-t border-zinc-100 transition-colors"
+            className="w-full flex items-center justify-between py-2 text-xs font-semibold text-[#171721]"
           >
             <span className="flex items-center gap-2">
               <span>{t.detailedStages}</span>
-              <span className="text-zinc-400 font-normal">
-                ({stages.filter(s => s.status === 'completed').length} of {stages.length} done)
+              <span className="text-[#777787] font-normal tabular-nums">
+                ({stages.filter((s) => s.status === 'completed').length} / {stages.length} completed)
               </span>
             </span>
-            {stagesExpanded ? <ChevronUp className="w-4 h-4 text-zinc-400" /> : <ChevronDown className="w-4 h-4 text-zinc-400" />}
+            {stagesExpanded ? (
+              <ChevronUp className="w-4 h-4 text-[#777787]" />
+            ) : (
+              <ChevronDown className="w-4 h-4 text-[#777787]" />
+            )}
           </button>
 
-          {/* Stages List */}
           {stagesExpanded && (
-            <div className="mt-4 space-y-3">
+            <div className="mt-3 space-y-2.5">
               {stages.map((stage, idx) => {
                 const isCurrent = stage.status === 'in_progress';
                 const isCompleted = stage.status === 'completed';
@@ -371,75 +383,77 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
                 return (
                   <div
                     key={stage.id || idx}
-                    className={`p-3.5 rounded-xl border transition-all ${
+                    className={`p-3.5 rounded-xl border transition-colors ${
                       isStageFailed
-                        ? 'border-red-300 bg-red-50/50 shadow-2xs ring-1 ring-red-200'
+                        ? 'border-[#EF4444]/40 bg-[#EF4444]/5'
                         : isCurrent
-                        ? 'border-zinc-900 bg-zinc-50/70 shadow-2xs'
+                        ? 'border-[#8057F5] bg-[#F3EEFF]/35'
                         : isCompleted
-                        ? 'border-zinc-100 bg-white'
-                        : 'border-zinc-100 bg-zinc-50/40 text-zinc-400'
+                        ? 'border-[#E8E7EF] bg-white'
+                        : 'border-[#E8E7EF] bg-[#F7F7FA]/60 text-[#777787]'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-start gap-3">
-                        <div className="mt-0.5">
+                      <div className="flex items-start gap-3 min-w-0">
+                        <div className="mt-0.5 shrink-0">
                           {isCompleted ? (
-                            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                            <CheckCircle2 className="w-4 h-4 text-[#22C55E]" />
                           ) : isStageFailed ? (
-                            <AlertCircle className="w-4 h-4 text-red-600" />
+                            <AlertCircle className="w-4 h-4 text-[#EF4444]" />
                           ) : isCurrent ? (
-                            <div className="w-4 h-4 rounded-full border-2 border-zinc-900 border-t-transparent animate-spin" />
+                            <Loader2 className="w-4 h-4 text-[#8057F5] animate-spin" />
                           ) : (
-                            <Circle className="w-4 h-4 text-zinc-300" />
+                            <Circle className="w-4 h-4 text-[#D4D3DF]" />
                           )}
                         </div>
 
-                        <div>
-                          <div className={`text-xs font-semibold ${
-                            isStageFailed ? 'text-red-700' : isCurrent ? 'text-zinc-900' : isCompleted ? 'text-zinc-700' : 'text-zinc-400'
-                          }`}>
+                        <div className="min-w-0">
+                          <div
+                            className={`text-xs font-semibold ${
+                              isStageFailed
+                                ? 'text-[#EF4444]'
+                                : isCurrent || isCompleted
+                                ? 'text-[#171721]'
+                                : 'text-[#777787]'
+                            }`}
+                          >
                             {stage.name}
                           </div>
-                          <p className="text-[11px] text-zinc-500 mt-0.5">
-                            {stage.description}
-                          </p>
+                          <p className="text-[11px] text-[#777787] mt-0.5">{stage.description}</p>
                           {stage.detail && (
-                            <p className={`text-[11px] font-mono mt-1 px-2 py-0.5 rounded inline-block ${
-                              isStageFailed 
-                                ? 'text-red-800 bg-red-100/80 border border-red-200' 
-                                : 'text-brand-700 bg-brand-50'
-                            }`}>
+                            <p
+                              className={`text-[11px] font-mono mt-1.5 px-2 py-0.5 rounded inline-block break-all ${
+                                isStageFailed
+                                  ? 'text-[#EF4444] bg-white border border-[#EF4444]/25'
+                                  : 'text-[#8057F5] bg-[#F3EEFF]'
+                              }`}
+                            >
                               {stage.detail}
                             </p>
                           )}
                         </div>
                       </div>
 
-                      <div className="text-right shrink-0">
+                      <div className="text-right shrink-0 tabular-nums">
                         {isCurrent && (
-                          <span className="text-xs font-semibold text-zinc-900">
+                          <span className="text-xs font-semibold text-[#8057F5]">
                             {stage.progress}%
                           </span>
                         )}
                         {isCompleted && (
-                          <span className="text-[11px] font-medium text-emerald-600">
-                            Done
-                          </span>
+                          <span className="text-[11px] font-medium text-[#22C55E]">Done</span>
                         )}
                         {isStageFailed && (
-                          <span className="text-[11px] font-medium text-red-600">
-                            Failed
-                          </span>
+                          <span className="text-[11px] font-medium text-[#EF4444]">Failed</span>
                         )}
                       </div>
                     </div>
 
                     {isCurrent && (
-                      <div className="mt-2.5 w-full bg-zinc-200 h-1.5 rounded-full overflow-hidden">
+                      <div className="mt-2.5 w-full bg-white border border-[#E8E7EF] h-1.5 rounded-full overflow-hidden">
                         <div
-                          className="bg-brand-600 h-full rounded-full transition-all duration-300"
-                          style={{ width: `${Math.max(5, stage.progress)}%` }}
+                          className="bg-[#8057F5] h-full rounded-full transition-all duration-300"
+                          style={{ width: `${stage.progress}%` }}
                         />
                       </div>
                     )}
@@ -450,35 +464,46 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
           )}
         </div>
 
-        {/* Logs Toggle & Terminal Box */}
-        <div className="pt-2 border-t border-zinc-100">
+        {/* Logs Box */}
+        <div className="pt-3 border-t border-[#E8E7EF]">
           <div className="flex items-center justify-between">
             <button
               type="button"
               onClick={() => setShowLogs(!showLogs)}
-              className="flex items-center gap-1.5 text-xs text-zinc-500 hover:text-zinc-800 transition-colors"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#777787] hover:text-[#171721] transition-colors"
             >
               <Terminal className="w-3.5 h-3.5" />
               <span>{showLogs ? t.hideLogs : t.viewLogs}</span>
             </button>
-            <span className="text-[11px] text-zinc-400 font-mono">Job ID: {project.id}</span>
+            <span className="text-[11px] text-[#777787] font-mono">Job: {project.id}</span>
           </div>
 
           {showLogs && (
-            <div className="mt-3 p-3.5 rounded-xl bg-zinc-950 font-mono text-xs text-zinc-300 max-h-48 overflow-y-auto space-y-1">
-              <div className="text-zinc-500">[Shortify Worker] Job initialized: {project.id}</div>
-              <div className="text-zinc-400">[Environment] Intel Integrated Graphics safe profile (1 concurrent task)</div>
+            <div className="mt-3 p-3.5 rounded-xl bg-[#11121A] border border-white/[0.08] font-mono text-xs text-zinc-300 max-h-52 overflow-y-auto studio-scroll space-y-1">
+              <div className="text-[#777787]">[Shortify Worker] Job initialized: {project.id}</div>
+              <div className="text-[#777787]">
+                [Profile] Single-worker sequential queue (8 GB RAM safe mode)
+              </div>
               {project.settings?.source_type === 'youtube' && (
-                <div className="text-brand-300">[YouTube] Ingestion stream requested: {project.settings.source_url}</div>
+                <div className="text-[#A78BFA]">
+                  [Source] YouTube URL: {project.settings.source_url}
+                </div>
               )}
-              {isFailed && (
-                <div className="text-red-400">[Error] {project.error_message}</div>
-              )}
+              {isFailed && <div className="text-[#EF4444]">[Error] {project.error_message}</div>}
               {isCancelled && (
-                <div className="text-amber-400">[Cancelled] Job stopped and partial scratch files purged.</div>
+                <div className="text-[#F59E0B]">[Cancelled] Terminated by user request.</div>
               )}
-              {stages.map(s => (
-                <div key={s.id} className={s.status === 'completed' ? 'text-emerald-400' : s.status === 'failed' ? 'text-red-400' : 'text-zinc-400'}>
+              {stages.map((s) => (
+                <div
+                  key={s.id}
+                  className={
+                    s.status === 'completed'
+                      ? 'text-[#22C55E]'
+                      : s.status === 'failed'
+                      ? 'text-[#EF4444]'
+                      : 'text-zinc-300'
+                  }
+                >
                   [{s.status.toUpperCase()}] {s.name} {s.detail ? `— ${s.detail}` : ''}
                 </div>
               ))}

@@ -1,65 +1,45 @@
 import React, { useState, useEffect } from 'react';
+import {
+  Radio,
+  Plus,
+  StopCircle,
+  Play,
+  Download,
+  Loader2,
+  Flame,
+  User,
+  Layers,
+  Eye,
+  X,
+  ArrowLeft,
+  Sliders,
+  AlertCircle,
+} from 'lucide-react';
 import { api } from '../../services/api';
 import { LiveStream, Clip } from '../../types';
+import { ClipPreviewModal } from '../common/ClipPreviewModal';
 
 interface LiveStreamsViewProps {
   onBack: () => void;
-  onOpenPreview?: (clip: Clip) => void;
+  onOpenEditor?: (clip: Clip) => void;
+  embedded?: boolean;
 }
 
-export const LiveStreamsView: React.FC<LiveStreamsViewProps> = ({ onBack, onOpenPreview }) => {
+export const LiveStreamsView: React.FC<LiveStreamsViewProps> = ({
+  onBack,
+  onOpenEditor,
+  embedded = false,
+}) => {
   const [streams, setStreams] = useState<LiveStream[]>([]);
   const [selectedStreamId, setSelectedStreamId] = useState<string | null>(null);
   const [streamClips, setStreamClips] = useState<Clip[]>([]);
-  const [loading, setLoading] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [previewingClip, setPreviewingClip] = useState<Clip | null>(null);
   const [clipVariants, setClipVariants] = useState<Record<string, 'viral' | 'reaction' | 'combined'>>({});
   const [switchingLayoutClipId, setSwitchingLayoutClipId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
-  const getEffectiveVideoUrl = (clip: Clip, variant?: 'viral' | 'reaction' | 'combined') => {
-    const v = variant || clipVariants[clip.id] || (clip.has_facecam ? 'combined' : 'viral');
-    if (v === 'reaction' && clip.reaction_video_url) return clip.reaction_video_url;
-    if (v === 'combined' && clip.combined_video_url) return clip.combined_video_url;
-    return clip.viral_video_url || clip.video_url;
-  };
-
-  const handleSwitchLayout = async (clip: Clip, layout: 'top_bottom' | 'side_by_side' | 'pip') => {
-    try {
-      setSwitchingLayoutClipId(clip.id);
-      const updated = await api.switchClipLayout(clip.id, layout);
-      if (updated) {
-        clip.combined_video_url = updated.combined_video_url;
-        clip.combined_video_path = updated.combined_video_path;
-        clip.reaction_layout = updated.reaction_layout;
-        setStreamClips(prev => [...prev]);
-        if (previewingClip && previewingClip.id === clip.id) {
-          setPreviewingClip({ ...previewingClip, ...updated });
-        }
-      }
-    } catch (err: any) {
-      alert('Could not switch layout: ' + (err.message || 'Error'));
-    } finally {
-      setSwitchingLayoutClipId(null);
-    }
-  };
-
-  const handleDownloadVariant = (clip: Clip, variant: 'viral' | 'reaction' | 'combined') => {
-    const url = getEffectiveVideoUrl(clip, variant);
-    if (url) {
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${clip.title.replace(/[^a-z0-9]/gi, '_').toLowerCase()}_${variant}_HD.mp4`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-    } else {
-      const fallbackUrl = api.getClipDownloadUrl(clip.id, variant);
-      window.open(fallbackUrl, '_blank');
-    }
-  };
-
-  // Form State for new stream
+  // Form state
   const [newTitle, setNewTitle] = useState('');
   const [newPlatform, setNewPlatform] = useState('YouTube Live');
   const [newUrl, setNewUrl] = useState('');
@@ -104,10 +84,49 @@ export const LiveStreamsView: React.FC<LiveStreamsViewProps> = ({ onBack, onOpen
     }
   };
 
+  const getEffectiveVideoUrl = (clip: Clip, variant?: 'viral' | 'reaction' | 'combined') => {
+    const v = variant || clipVariants[clip.id] || (clip.has_facecam ? 'combined' : 'viral');
+    if (v === 'reaction' && clip.reaction_video_url) return clip.reaction_video_url;
+    if (v === 'combined' && clip.combined_video_url) return clip.combined_video_url;
+    return clip.viral_video_url || clip.video_url;
+  };
+
+  const handleSwitchLayout = async (clip: Clip, layout: 'top_bottom' | 'side_by_side' | 'pip') => {
+    setActionError(null);
+    setSwitchingLayoutClipId(clip.id);
+    try {
+      const updated = await api.switchClipLayout(clip.id, layout);
+      if (updated) {
+        setStreamClips((prev) => prev.map((c) => (c.id === clip.id ? { ...c, ...updated } : c)));
+        if (previewingClip?.id === clip.id) {
+          setPreviewingClip({ ...previewingClip, ...updated });
+        }
+      }
+    } catch (err: any) {
+      setActionError(err.message || 'Could not switch reaction layout.');
+    } finally {
+      setSwitchingLayoutClipId(null);
+    }
+  };
+
+  const handleDownloadVariant = (clip: Clip, variant: 'viral' | 'reaction' | 'combined') => {
+    const url = getEffectiveVideoUrl(clip, variant);
+    if (url) {
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${clip.title.replace(/[^a-z0-9]/gi, '_').toLowerCase()}_${variant}_HD.mp4`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    } else {
+      window.open(api.getClipDownloadUrl(clip.id, variant), '_blank');
+    }
+  };
+
   const handleStartStream = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim() || !newUrl.trim()) {
-      setErrorMsg('Please enter a stream title and URL.');
+      setErrorMsg('Please enter both a stream title and stream URL.');
       return;
     }
     setSubmitting(true);
@@ -119,18 +138,18 @@ export const LiveStreamsView: React.FC<LiveStreamsViewProps> = ({ onBack, onOpen
         stream_url: newUrl.trim(),
         channel_name: newChannel.trim() || 'Creator',
         segment_duration: newDuration,
-        aspect_ratio: newAspectRatio
+        aspect_ratio: newAspectRatio,
       });
       setIsModalOpen(false);
       setNewTitle('');
       setNewUrl('');
       setNewChannel('');
       await loadStreams();
-      if (res && res.stream_id) {
+      if (res?.stream_id) {
         setSelectedStreamId(res.stream_id);
       }
     } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to start stream monitoring.');
+      setErrorMsg(err.message || 'Failed to start live stream monitoring.');
     } finally {
       setSubmitting(false);
     }
@@ -141,64 +160,100 @@ export const LiveStreamsView: React.FC<LiveStreamsViewProps> = ({ onBack, onOpen
     await loadStreams();
   };
 
-  const activeStream = streams.find(s => s.id === selectedStreamId);
+  const activeStream = streams.find((s) => s.id === selectedStreamId);
+
+  const getUrlPlaceholder = () => {
+    switch (newPlatform) {
+      case 'Local Stream Test':
+        return 'data/uploads/test_2min.mp4';
+      case 'Twitch':
+        return 'https://twitch.tv/channelname';
+      case 'RTMP':
+        return 'rtmp://live.example.com/app/streamkey';
+      case 'Facebook Live':
+        return 'https://facebook.com/page/live/...';
+      case 'Instagram Live':
+        return 'https://instagram.com/username/live';
+      default:
+        return 'https://youtube.com/live/...';
+    }
+  };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 animate-fadeIn">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-gray-100 pb-6">
+    <div className={`${embedded ? 'space-y-5' : 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 space-y-6'} animate-fadeIn`}>
+      {/* Header */}
+      <div className="bg-white rounded-2xl border border-[#E8E7EF] shadow-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <button
-            onClick={onBack}
-            className="inline-flex items-center text-sm font-medium text-gray-500 hover:text-gray-900 transition-colors mb-2"
-          >
-            ← Back to Dashboard
-          </button>
-          <div className="flex items-center space-x-3">
-            <h1 className="text-2xl font-black text-gray-900 tracking-tight">Live Streams & Highlight Miner</h1>
-            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-800 animate-pulse">
-              ● 24/7 Engine
+          {!embedded && (
+            <button
+              type="button"
+              onClick={onBack}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#777787] hover:text-[#171721] mb-2 transition-colors"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Back to Workspace</span>
+            </button>
+          )}
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h2 className="font-heading text-lg font-bold text-[#171721]">
+              Live Sources & Highlight Miner
+            </h2>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#F3EEFF] text-[#8057F5]">
+              <Radio className="w-3 h-3" />
+              HD Rolling Segments
             </span>
           </div>
-          <p className="text-sm text-gray-500 mt-1">
-            Continuously ingest live streams, transcribe rolling 60–90s segments, and auto-export viral vertical clips.
+          <p className="text-xs text-[#777787] mt-1">
+            Monitor YouTube Live, Twitch, RTMP, Facebook Live, or Instagram Live streams and auto-extract 1080p viral + reaction clips.
           </p>
         </div>
 
         <button
+          type="button"
           onClick={() => setIsModalOpen(true)}
-          className="inline-flex items-center px-5 py-2.5 bg-gradient-to-r from-purple-600 to-indigo-600 text-white text-sm font-semibold rounded-xl shadow-md hover:from-purple-700 hover:to-indigo-700 transition-all transform active:scale-95"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[10px] bg-[#8057F5] hover:bg-[#6F44EB] text-white text-xs font-semibold shadow-violet transition-colors shrink-0 self-start sm:self-auto"
         >
-          <span className="mr-2">📡</span> Monitor New Live Stream
+          <Plus className="w-4 h-4" />
+          <span>Add Live Stream</span>
         </button>
       </div>
 
-      {/* Main Content: Stream Selection & Clips */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Left Column: Monitored Streams List */}
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-gray-700 uppercase tracking-wider">
+      {actionError && (
+        <div className="p-3 rounded-xl bg-[#EF4444]/10 border border-[#EF4444]/25 text-xs text-[#EF4444] flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{actionError}</span>
+        </div>
+      )}
+
+      {/* Split Layout */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Monitored Streams List */}
+        <div className="lg:col-span-4 space-y-3">
+          <div className="flex items-center justify-between px-1">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#777787]">
               Monitored Streams ({streams.length})
-            </h2>
+            </h3>
           </div>
 
           {streams.length === 0 ? (
-            <div className="p-8 text-center bg-gray-50 rounded-2xl border border-dashed border-gray-200">
-              <span className="text-3xl block mb-2">📡</span>
-              <p className="text-sm font-semibold text-gray-700">No active streams</p>
-              <p className="text-xs text-gray-400 mt-1 mb-4">
-                Monitor YouTube Live, Twitch, or RTMP feeds to mine clips continuously.
+            <div className="p-8 text-center bg-white rounded-2xl border border-dashed border-[#E8E7EF]">
+              <div className="w-10 h-10 rounded-xl bg-[#F3EEFF] text-[#8057F5] flex items-center justify-center mx-auto mb-3">
+                <Radio className="w-5 h-5" />
+              </div>
+              <p className="text-xs font-semibold text-[#171721]">No live monitors running</p>
+              <p className="text-[11px] text-[#777787] mt-1 mb-4 leading-relaxed">
+                Connect YouTube Live, Twitch, RTMP, Facebook Live, or Instagram Live to capture highlights continuously.
               </p>
               <button
+                type="button"
                 onClick={() => setIsModalOpen(true)}
-                className="text-xs font-semibold text-purple-600 hover:text-purple-700 underline"
+                className="px-3.5 py-2 rounded-[9px] bg-[#8057F5] hover:bg-[#6F44EB] text-white text-xs font-semibold transition-colors"
               >
-                + Add your first stream
+                Connect Live Source
               </button>
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               {streams.map((stream) => {
                 const isSelected = stream.id === selectedStreamId;
                 const isLive = stream.status === 'live';
@@ -210,49 +265,59 @@ export const LiveStreamsView: React.FC<LiveStreamsViewProps> = ({ onBack, onOpen
                     onClick={() => setSelectedStreamId(stream.id)}
                     className={`p-4 rounded-2xl border transition-all cursor-pointer ${
                       isSelected
-                        ? 'bg-purple-50/50 border-purple-300 shadow-sm ring-2 ring-purple-500/20'
-                        : 'bg-white border-gray-200 hover:border-gray-300'
+                        ? 'bg-white border-[#8057F5] shadow-card ring-1 ring-[#8057F5]/20'
+                        : 'bg-white border-[#E8E7EF] hover:border-[#A78BFA]/60'
                     }`}
                   >
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <div className="flex items-center space-x-2">
-                          <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-gray-100 text-gray-700">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-[#F7F7FA] border border-[#E8E7EF] text-[#171721]">
                             {stream.platform}
                           </span>
                           <span
-                            className={`inline-flex items-center text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                            className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full uppercase ${
                               isLive
-                                ? 'bg-red-100 text-red-700'
+                                ? 'bg-[#EF4444]/10 text-[#EF4444]'
                                 : isReconnecting
-                                ? 'bg-amber-100 text-amber-700'
-                                : 'bg-gray-100 text-gray-600'
+                                ? 'bg-[#F59E0B]/15 text-[#F59E0B]'
+                                : 'bg-[#F7F7FA] text-[#777787]'
                             }`}
                           >
-                            {isLive && <span className="w-1.5 h-1.5 rounded-full bg-red-600 mr-1.5 animate-ping" />}
-                            {stream.status.toUpperCase()}
+                            {isLive && <span className="w-1.5 h-1.5 rounded-full bg-[#EF4444] animate-pulse" />}
+                            {stream.status}
                           </span>
                         </div>
-                        <h3 className="font-bold text-gray-900 text-sm mt-2 line-clamp-1">{stream.title}</h3>
-                        <p className="text-xs text-gray-500 mt-0.5">{stream.channel_name || 'Creator'}</p>
+                        <h4 className="font-heading font-semibold text-sm text-[#171721] mt-2 line-clamp-1">
+                          {stream.title}
+                        </h4>
+                        <p className="text-[11px] text-[#777787] mt-0.5">
+                          {stream.channel_name || 'Creator'}
+                        </p>
                       </div>
 
                       {isLive && (
                         <button
+                          type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             handleStopStream(stream.id);
                           }}
-                          className="px-2.5 py-1 text-xs font-medium text-red-600 hover:bg-red-50 rounded-lg transition-colors border border-red-200"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-[#EF4444] bg-[#EF4444]/10 hover:bg-[#EF4444]/15 rounded-lg transition-colors shrink-0"
                         >
-                          Stop
+                          <StopCircle className="w-3.5 h-3.5" />
+                          <span>Stop</span>
                         </button>
                       )}
                     </div>
 
-                    <div className="mt-3 pt-3 border-t border-gray-100/80 flex items-center justify-between text-[11px] text-gray-500">
-                      <span>Segments: <strong className="text-gray-800">{stream.segments_recorded || 0}</strong></span>
-                      <span>Clips Mined: <strong className="text-purple-600 font-bold">{stream.clips_generated || 0}</strong></span>
+                    <div className="mt-3 pt-2.5 border-t border-[#E8E7EF] flex items-center justify-between text-[11px] text-[#777787] tabular-nums">
+                      <span>
+                        Segments: <strong className="text-[#171721]">{stream.segments_recorded || 0}</strong>
+                      </span>
+                      <span>
+                        Mined Clips: <strong className="text-[#8057F5]">{stream.clips_generated || 0}</strong>
+                      </span>
                     </div>
                   </div>
                 );
@@ -261,247 +326,247 @@ export const LiveStreamsView: React.FC<LiveStreamsViewProps> = ({ onBack, onOpen
           )}
         </div>
 
-        {/* Right Column: Stream Details & Mined Clips Gallery */}
-        <div className="lg:col-span-2 space-y-6">
+        {/* Mined Clips Gallery */}
+        <div className="lg:col-span-8 space-y-5">
           {activeStream ? (
             <>
-              {/* Active Stream Info Banner */}
-              <div className="p-5 rounded-2xl bg-gradient-to-r from-gray-900 to-gray-800 text-white shadow-md">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div>
-                    <div className="flex items-center space-x-2">
-                      <span className="text-xs px-2 py-0.5 rounded bg-white/20 text-white font-medium">
-                        {activeStream.platform}
-                      </span>
-                      <span className="text-xs text-gray-300 font-mono">
-                        {activeStream.channel_name}
-                      </span>
-                    </div>
-                    <h2 className="text-lg font-bold mt-1 text-white">{activeStream.title}</h2>
-                    <p className="text-xs text-gray-400 mt-1 font-mono break-all line-clamp-1">
-                      Folder: {activeStream.output_folder}/clips
-                    </p>
+              {/* Active Stream Summary Banner */}
+              <div className="p-5 rounded-2xl bg-[#11121A] text-white border border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 text-[11px]">
+                    <span className="px-2 py-0.5 rounded bg-white/10 text-white font-medium">
+                      {activeStream.platform}
+                    </span>
+                    <span className="text-[#A78BFA] font-medium">{activeStream.channel_name}</span>
                   </div>
+                  <h3 className="font-heading text-base font-bold text-white mt-1.5 truncate">
+                    {activeStream.title}
+                  </h3>
+                  <p className="text-[11px] text-[#777787] mt-0.5 font-mono truncate">
+                    Output: {activeStream.output_folder}/clips
+                  </p>
+                </div>
 
-                  <div className="flex items-center space-x-4 shrink-0 bg-white/10 px-4 py-2.5 rounded-xl border border-white/10">
-                    <div className="text-center">
-                      <span className="text-xs text-gray-300 block">Clips Mined</span>
-                      <span className="text-lg font-black text-yellow-400">{streamClips.length}</span>
-                    </div>
-                    <div className="h-6 w-px bg-white/20" />
-                    <div className="text-center">
-                      <span className="text-xs text-gray-300 block">Status</span>
-                      <span className="text-xs font-bold uppercase tracking-wider text-green-400">
-                        {activeStream.status}
-                      </span>
-                    </div>
+                <div className="flex items-center gap-4 bg-[#191A24] px-4 py-2.5 rounded-xl border border-white/[0.08] shrink-0">
+                  <div className="text-center">
+                    <span className="text-[10px] uppercase tracking-wider text-[#777787] block">
+                      Mined
+                    </span>
+                    <span className="font-heading text-lg font-bold text-white tabular-nums">
+                      {streamClips.length}
+                    </span>
+                  </div>
+                  <div className="h-6 w-px bg-white/10" />
+                  <div className="text-center">
+                    <span className="text-[10px] uppercase tracking-wider text-[#777787] block">
+                      Status
+                    </span>
+                    <span className="text-xs font-semibold uppercase text-[#22C55E]">
+                      {activeStream.status}
+                    </span>
                   </div>
                 </div>
               </div>
 
-              {/* Mined Clips Section */}
-              <div>
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-base font-bold text-gray-900 flex items-center space-x-2">
-                    <span>⚡ Mined Viral Clips</span>
-                    <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-purple-100 text-purple-700">
-                      {streamClips.length}
-                    </span>
-                  </h3>
+              {streamClips.length === 0 ? (
+                <div className="p-10 text-center bg-white rounded-2xl border border-[#E8E7EF]">
+                  <Loader2 className="w-7 h-7 text-[#8057F5] animate-spin mx-auto mb-2.5" />
+                  <p className="text-sm font-semibold text-[#171721]">
+                    Monitoring stream for highlight moments...
+                  </p>
+                  <p className="text-xs text-[#777787] mt-1 max-w-md mx-auto">
+                    Shortify ingests rolling 60–90s stream segments, detects facial/audio peaks, and exports 1080p viral + reaction clips here automatically.
+                  </p>
                 </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {streamClips.map((clip) => {
+                    const activeVariant =
+                      clipVariants[clip.id] || (clip.has_facecam ? 'combined' : 'viral');
+                    const currentVideoUrl = getEffectiveVideoUrl(clip, activeVariant);
+                    const isCombined = activeVariant === 'combined';
+                    const isSwitching = switchingLayoutClipId === clip.id;
 
-                {streamClips.length === 0 ? (
-                  <div className="p-12 text-center bg-white rounded-2xl border border-gray-200">
-                    <div className="w-10 h-10 border-2 border-purple-600 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-                    <p className="text-sm font-semibold text-gray-800">Mining live stream for viral moments...</p>
-                    <p className="text-xs text-gray-400 mt-1">
-                      Shortify transcribes rolling 60s segments in real-time. Clips will appear here automatically when a viral hook is detected!
-                    </p>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {streamClips.map((clip) => {
-                      const activeVariant = clipVariants[clip.id] || 'viral';
-                      const currentVideoUrl = getEffectiveVideoUrl(clip, activeVariant);
-                      const isCombined = activeVariant === 'combined';
-                      const isSwitching = switchingLayoutClipId === clip.id;
+                    return (
+                      <div
+                        key={clip.id}
+                        className="bg-white rounded-2xl border border-[#E8E7EF] shadow-card overflow-hidden flex flex-col justify-between"
+                      >
+                        {/* Variant Tabs */}
+                        <div className="p-2.5 bg-[#F7F7FA] border-b border-[#E8E7EF] flex items-center justify-between gap-2">
+                          <div className="inline-flex items-center gap-1">
+                            {(
+                              [
+                                { id: 'viral', label: 'Viral', icon: Flame },
+                                { id: 'reaction', label: 'Reaction', icon: User },
+                                { id: 'combined', label: 'Combined', icon: Layers },
+                              ] as const
+                            ).map((tab) => {
+                              const Icon = tab.icon;
+                              return (
+                                <button
+                                  key={tab.id}
+                                  type="button"
+                                  onClick={() =>
+                                    setClipVariants((prev) => ({ ...prev, [clip.id]: tab.id }))
+                                  }
+                                  className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded-lg transition-colors ${
+                                    activeVariant === tab.id
+                                      ? 'bg-[#8057F5] text-white'
+                                      : 'text-[#777787] hover:text-[#171721]'
+                                  }`}
+                                >
+                                  <Icon className="w-3 h-3" />
+                                  <span>{tab.label}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                          <span className="text-[10px] font-semibold text-[#22C55E] bg-[#22C55E]/10 px-2 py-0.5 rounded">
+                            1080p
+                          </span>
+                        </div>
 
-                      return (
-                        <div
-                          key={clip.id}
-                          className="bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col justify-between"
-                        >
-                          {/* Variant Selector Tabs */}
-                          <div className="p-2 bg-gray-50 border-b border-gray-200 flex items-center justify-between gap-1">
+                        {isCombined && (
+                          <div className="px-3 py-1.5 bg-[#F3EEFF]/60 border-b border-[#E8E7EF] flex items-center justify-between text-[11px]">
+                            <span className="text-[#8057F5] font-medium">Layout:</span>
                             <div className="flex items-center gap-1">
-                              <button
-                                onClick={() => setClipVariants(prev => ({ ...prev, [clip.id]: 'viral' }))}
-                                className={`px-2 py-1 text-[11px] font-bold rounded-lg transition-all ${
-                                  activeVariant === 'viral'
-                                    ? 'bg-purple-600 text-white shadow-xs'
-                                    : 'text-gray-600 hover:bg-gray-200/70'
-                                }`}
-                              >
-                                🔥 Viral
-                              </button>
-                              <button
-                                onClick={() => setClipVariants(prev => ({ ...prev, [clip.id]: 'reaction' }))}
-                                className={`px-2 py-1 text-[11px] font-bold rounded-lg transition-all ${
-                                  activeVariant === 'reaction'
-                                    ? 'bg-purple-600 text-white shadow-xs'
-                                    : 'text-gray-600 hover:bg-gray-200/70'
-                                }`}
-                              >
-                                👤 Reaction
-                              </button>
-                              <button
-                                onClick={() => setClipVariants(prev => ({ ...prev, [clip.id]: 'combined' }))}
-                                className={`px-2 py-1 text-[11px] font-bold rounded-lg transition-all ${
-                                  activeVariant === 'combined'
-                                    ? 'bg-purple-600 text-white shadow-xs'
-                                    : 'text-gray-600 hover:bg-gray-200/70'
-                                }`}
-                              >
-                                ⚡ Combined
-                              </button>
+                              {(['top_bottom', 'side_by_side', 'pip'] as const).map((l) => (
+                                <button
+                                  key={l}
+                                  type="button"
+                                  disabled={isSwitching}
+                                  onClick={() => handleSwitchLayout(clip, l)}
+                                  className={`px-2 py-0.5 rounded text-[10px] font-medium transition-colors ${
+                                    (clip.reaction_layout || 'top_bottom') === l
+                                      ? 'bg-[#8057F5] text-white'
+                                      : 'bg-white text-[#777787] border border-[#E8E7EF]'
+                                  }`}
+                                >
+                                  {isSwitching && (clip.reaction_layout || 'top_bottom') === l ? (
+                                    <Loader2 className="w-2.5 h-2.5 animate-spin inline" />
+                                  ) : l === 'top_bottom' ? (
+                                    'Top/Bot'
+                                  ) : l === 'side_by_side' ? (
+                                    'Split'
+                                  ) : (
+                                    'PiP'
+                                  )}
+                                </button>
+                              ))}
                             </div>
-                            <span className="text-[10px] font-mono font-bold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
-                              1080p HD
-                            </span>
                           </div>
+                        )}
 
-                          {/* Layout switch buttons when Combined is active */}
-                          {isCombined && (
-                            <div className="px-2 py-1.5 bg-purple-50/70 border-b border-purple-100 flex items-center justify-between text-[11px]">
-                              <span className="text-purple-700 font-semibold text-[10px]">Dual Layout:</span>
-                              <div className="flex items-center gap-1">
-                                {(['top_bottom', 'side_by_side', 'pip'] as const).map((l) => (
-                                  <button
-                                    key={l}
-                                    disabled={isSwitching}
-                                    onClick={() => handleSwitchLayout(clip, l)}
-                                    className={`px-2 py-0.5 rounded text-[10px] font-medium transition-colors ${
-                                      (clip.reaction_layout || 'top_bottom') === l
-                                        ? 'bg-purple-600 text-white font-bold'
-                                        : 'bg-white text-gray-700 hover:bg-purple-100 border border-purple-200'
-                                    } disabled:opacity-50`}
-                                  >
-                                    {l === 'top_bottom' ? 'Top/Bot' : l === 'side_by_side' ? 'Split' : 'PiP'}
-                                  </button>
-                                ))}
-                                {isSwitching && (
-                                  <div className="w-3 h-3 border-2 border-purple-600 border-t-transparent rounded-full animate-spin ml-1" />
-                                )}
-                              </div>
-                            </div>
+                        <div
+                          onClick={() => setPreviewingClip(clip)}
+                          className="relative aspect-[9/16] max-h-60 bg-[#11121A] flex items-center justify-center cursor-pointer group overflow-hidden"
+                        >
+                          {currentVideoUrl ? (
+                            <video
+                              key={currentVideoUrl}
+                              src={currentVideoUrl}
+                              className="w-full h-full object-cover"
+                              muted
+                              loop
+                              onMouseEnter={(e) => (e.target as HTMLVideoElement).play().catch(() => {})}
+                              onMouseLeave={(e) => (e.target as HTMLVideoElement).pause()}
+                            />
+                          ) : (
+                            <span className="text-xs text-[#777787]">Rendering preview...</span>
                           )}
-
-                          {/* Video Preview Header */}
-                          <div 
-                            onClick={() => setPreviewingClip(clip)}
-                            className="relative aspect-[9/16] max-h-64 bg-gray-900 flex items-center justify-center cursor-pointer group"
-                          >
-                            {currentVideoUrl ? (
-                              <video
-                                key={currentVideoUrl}
-                                src={currentVideoUrl}
-                                className="w-full h-full object-cover"
-                                muted
-                                loop
-                                onMouseEnter={(e) => (e.target as HTMLVideoElement).play().catch(() => {})}
-                                onMouseLeave={(e) => (e.target as HTMLVideoElement).pause()}
-                              />
-                            ) : (
-                              <div className="text-gray-500 font-mono text-xs">9:16 Vertical Preview</div>
-                            )}
-                            <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                              <span className="w-12 h-12 rounded-full bg-white/90 text-gray-900 flex items-center justify-center text-lg shadow-lg">
-                                ▶
-                              </span>
+                          <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                            <div className="w-11 h-11 rounded-full bg-white text-[#171721] flex items-center justify-center shadow-lg">
+                              <Play className="w-4 h-4 ml-0.5 fill-current" />
                             </div>
-                            <span className="absolute top-2 left-2 bg-emerald-500 text-white font-black text-[10px] px-2 py-0.5 rounded-full shadow-sm">
-                              HD
-                            </span>
-                            <span className="absolute top-2 right-2 bg-yellow-400 text-gray-900 font-black text-xs px-2 py-0.5 rounded-full shadow-sm">
-                              {clip.viral_score}/100 VIRAL
-                            </span>
+                          </div>
+                          <span className="absolute top-2.5 right-2.5 bg-[#171721]/85 text-white text-[11px] font-semibold px-2 py-0.5 rounded-full">
+                            {clip.viral_score}/100
+                          </span>
+                        </div>
+
+                        <div className="p-4 flex-1 flex flex-col justify-between space-y-3">
+                          <div>
+                            <h4 className="font-heading font-semibold text-sm text-[#171721] line-clamp-1">
+                              {clip.title}
+                            </h4>
+                            <p className="text-xs text-[#777787] mt-1 line-clamp-2">
+                              {clip.viral_reason || 'Strong highlight moment detected in live stream.'}
+                            </p>
                           </div>
 
-                          {/* Card Info */}
-                          <div className="p-4 flex-1 flex flex-col justify-between">
-                            <div>
-                              <h4 className="font-bold text-gray-900 text-sm line-clamp-1">{clip.title}</h4>
-                              <p className="text-xs text-gray-500 mt-1 line-clamp-2">
-                                {clip.viral_reason || 'Strong opening hook detected from live speech density.'}
-                              </p>
-                              {clip.metadata?.hashtags && (
-                                <div className="flex flex-wrap gap-1 mt-2">
-                                  {clip.metadata.hashtags.slice(0, 3).map((tag, idx) => (
-                                    <span key={idx} className="text-[10px] text-purple-600 bg-purple-50 px-1.5 py-0.5 rounded font-mono">
-                                      {tag}
-                                    </span>
-                                  ))}
-                                </div>
+                          <div className="pt-3 border-t border-[#E8E7EF] flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setPreviewingClip(clip)}
+                                className="inline-flex items-center gap-1 text-xs font-medium text-[#8057F5] hover:text-[#6F44EB]"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                                <span>Preview</span>
+                              </button>
+                              {onOpenEditor && (
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenEditor(clip)}
+                                  className="inline-flex items-center gap-1 text-xs font-medium text-[#777787] hover:text-[#171721]"
+                                >
+                                  <Sliders className="w-3.5 h-3.5" />
+                                  <span>Inspect</span>
+                                </button>
                               )}
                             </div>
 
-                            <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between">
-                              <button
-                                onClick={() => setPreviewingClip(clip)}
-                                className="text-xs font-semibold text-purple-600 hover:text-purple-700 flex items-center space-x-1"
-                              >
-                                <span>👁️</span> <span>Preview</span>
-                              </button>
-
-                              <div className="flex items-center gap-1.5">
-                                <button
-                                  onClick={() => handleDownloadVariant(clip, activeVariant)}
-                                  className="px-2.5 py-1 bg-gray-900 hover:bg-black text-white text-xs font-semibold rounded-lg shadow-sm transition-colors flex items-center gap-1"
-                                >
-                                  <span>⬇</span>
-                                  <span>{activeVariant === 'viral' ? 'Viral HD' : activeVariant === 'reaction' ? 'Reaction HD' : 'Combined HD'}</span>
-                                </button>
-                              </div>
-                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleDownloadVariant(clip, activeVariant)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[9px] bg-[#171721] hover:bg-[#2A2A3B] text-white text-xs font-medium transition-colors"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              <span>Download</span>
+                            </button>
                           </div>
                         </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </>
           ) : (
-            <div className="p-12 text-center bg-gray-50 rounded-2xl border border-gray-200 text-gray-400">
-              Select or start a live stream to view mined highlights.
+            <div className="p-10 text-center bg-white rounded-2xl border border-[#E8E7EF] text-xs text-[#777787]">
+              Select a stream on the left or add a new live source to begin mining clips.
             </div>
           )}
         </div>
       </div>
 
-      {/* Start Live Stream Modal */}
+      {/* Add Live Stream Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-gray-100 overflow-hidden">
-            <div className="p-6 border-b border-gray-100 flex items-center justify-between bg-purple-50/50">
-              <h2 className="text-base font-bold text-gray-900">Monitor New Live Stream</h2>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-[2px] animate-fadeIn">
+          <div className="bg-white rounded-2xl max-w-md w-full shadow-dropdown border border-[#E8E7EF] overflow-hidden">
+            <div className="px-6 py-4 border-b border-[#E8E7EF] flex items-center justify-between">
+              <h2 className="font-heading text-base font-semibold text-[#171721]">
+                Monitor New Live Stream
+              </h2>
               <button
+                type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="p-1 rounded-lg text-gray-400 hover:text-gray-600"
+                className="p-1.5 rounded-lg text-[#777787] hover:text-[#171721] hover:bg-[#F7F7FA]"
               >
-                ✕
+                <X className="w-4 h-4" />
               </button>
             </div>
 
             <form onSubmit={handleStartStream} className="p-6 space-y-4">
               {errorMsg && (
-                <div className="p-3 bg-red-50 text-red-700 text-xs rounded-xl border border-red-200">
+                <div className="p-3 bg-[#EF4444]/10 text-[#EF4444] text-xs rounded-xl border border-[#EF4444]/25">
                   {errorMsg}
                 </div>
               )}
 
               <div>
-                <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Platform</label>
+                <label className="block text-xs font-medium text-[#171721] mb-1.5">Platform</label>
                 <select
                   value={newPlatform}
                   onChange={(e) => {
@@ -512,106 +577,104 @@ export const LiveStreamsView: React.FC<LiveStreamsViewProps> = ({ onBack, onOpen
                       if (!newTitle) setNewTitle('Local Continuous Stream Test');
                     }
                   }}
-                  className="w-full text-sm border border-gray-200 rounded-xl px-3 py-2 bg-white focus:ring-2 focus:ring-purple-500 focus:border-transparent outline-none"
+                  className="w-full text-sm border border-[#E8E7EF] rounded-[10px] px-3 py-2 bg-white focus:border-[#8057F5] outline-none"
                 >
                   <option value="YouTube Live">YouTube Live</option>
                   <option value="Twitch">Twitch</option>
-                  <option value="RTMP">Custom RTMP Feed</option>
+                  <option value="RTMP">RTMP Feed</option>
                   <option value="Facebook Live">Facebook Live</option>
+                  <option value="Instagram Live">Instagram Live</option>
                   <option value="Local Stream Test">Local Video Stream Test</option>
                 </select>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Stream Title</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Apex Legends Tournament or Joe Rogan Live"
-                  value={newTitle}
-                  onChange={(e) => setNewTitle(e.target.value)}
-                  className="w-full text-sm border border-gray-200 rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-purple-500"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Channel / Creator Name</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Shroud or Huberman Lab"
-                  value={newChannel}
-                  onChange={(e) => setNewChannel(e.target.value)}
-                  className="w-full text-sm border border-gray-200 rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-purple-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-gray-700 uppercase mb-1">
-                  Stream URL / Feed Address
+                <label className="block text-xs font-medium text-[#171721] mb-1.5">
+                  Stream Title
                 </label>
                 <input
                   type="text"
-                  placeholder={
-                    newPlatform === 'Local Stream Test'
-                      ? 'data/uploads/test_2min.mp4'
-                      : newPlatform === 'Twitch'
-                      ? 'https://twitch.tv/channelname'
-                      : 'https://youtube.com/live/...'
-                  }
-                  value={newUrl}
-                  onChange={(e) => setNewUrl(e.target.value)}
-                  className="w-full text-sm border border-gray-200 rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-purple-500 font-mono text-xs"
+                  placeholder="e.g., Live Stream Highlights Session"
+                  value={newTitle}
+                  onChange={(e) => setNewTitle(e.target.value)}
+                  className="w-full text-sm border border-[#E8E7EF] rounded-[10px] px-3 py-2 outline-none focus:border-[#8057F5]"
                   required
                 />
-                <p className="text-[11px] text-gray-400 mt-1">
-                  {newPlatform === 'Local Stream Test'
-                    ? 'Path to a local video file to simulate 24/7 continuous stream segmenting.'
-                    : 'Ingests stream using authorized HLS/RTMP pipelines with zero transcoding overhead.'}
-                </p>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-[#171721] mb-1.5">
+                  Channel / Creator Name
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g., Creator Channel"
+                  value={newChannel}
+                  onChange={(e) => setNewChannel(e.target.value)}
+                  className="w-full text-sm border border-[#E8E7EF] rounded-[10px] px-3 py-2 outline-none focus:border-[#8057F5]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#171721] mb-1.5">
+                  Stream URL / Address
+                </label>
+                <input
+                  type="text"
+                  placeholder={getUrlPlaceholder()}
+                  value={newUrl}
+                  onChange={(e) => setNewUrl(e.target.value)}
+                  className="w-full font-mono text-xs border border-[#E8E7EF] rounded-[10px] px-3 py-2.5 outline-none focus:border-[#8057F5]"
+                  required
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Segment Duration</label>
+                  <label className="block text-xs font-medium text-[#171721] mb-1.5">
+                    Segment Length
+                  </label>
                   <select
                     value={newDuration}
                     onChange={(e) => setNewDuration(Number(e.target.value))}
-                    className="w-full text-sm border border-gray-200 rounded-xl px-3 py-2 outline-none"
+                    className="w-full text-xs border border-[#E8E7EF] rounded-[10px] px-3 py-2 outline-none bg-white"
                   >
-                    <option value={30}>30 Seconds (Fast Hooks)</option>
-                    <option value={60}>60 Seconds (Recommended)</option>
-                    <option value={90}>90 Seconds (Deep Context)</option>
+                    <option value={30}>30 seconds</option>
+                    <option value={60}>60 seconds</option>
+                    <option value={90}>90 seconds</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Clip Output Ratio</label>
+                  <label className="block text-xs font-medium text-[#171721] mb-1.5">
+                    Aspect Ratio
+                  </label>
                   <select
                     value={newAspectRatio}
-                    onChange={(e) => setNewAspectRatio(e.target.value as any)}
-                    className="w-full text-sm border border-gray-200 rounded-xl px-3 py-2 outline-none"
+                    onChange={(e) => setNewAspectRatio(e.target.value as '9:16' | '1:1' | '16:9')}
+                    className="w-full text-xs border border-[#E8E7EF] rounded-[10px] px-3 py-2 outline-none bg-white"
                   >
-                    <option value="9:16">9:16 Vertical (Shorts/Reels)</option>
-                    <option value="1:1">1:1 Square (Instagram)</option>
+                    <option value="9:16">9:16 Vertical</option>
+                    <option value="1:1">1:1 Square</option>
                     <option value="16:9">16:9 Landscape</option>
                   </select>
                 </div>
               </div>
 
-              <div className="pt-4 flex items-center justify-end space-x-3">
+              <div className="pt-2 flex items-center justify-end gap-2.5">
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 text-xs font-semibold text-gray-500 hover:text-gray-700"
+                  className="px-4 py-2 text-xs font-medium text-[#777787] hover:text-[#171721] rounded-[9px]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-5 py-2 bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold rounded-xl shadow-md transition-all flex items-center space-x-2 disabled:opacity-50"
+                  className="inline-flex items-center gap-2 px-4 py-2 bg-[#8057F5] hover:bg-[#6F44EB] text-white text-xs font-semibold rounded-[10px] transition-colors disabled:opacity-50"
                 >
-                  {submitting && <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />}
+                  {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   <span>Start Monitoring</span>
                 </button>
               </div>
@@ -620,130 +683,15 @@ export const LiveStreamsView: React.FC<LiveStreamsViewProps> = ({ onBack, onOpen
         </div>
       )}
 
-      {/* Video Preview Modal with Dual Reaction Controls */}
-      {previewingClip && (() => {
-        const modalVariant = clipVariants[previewingClip.id] || 'viral';
-        const modalVideoUrl = getEffectiveVideoUrl(previewingClip, modalVariant);
-        const isCombined = modalVariant === 'combined';
-        const isSwitching = switchingLayoutClipId === previewingClip.id;
-
-        return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-fadeIn">
-            <div className="bg-zinc-900 border border-zinc-700/80 rounded-2xl max-w-md w-full overflow-hidden shadow-2xl flex flex-col">
-              {/* Header */}
-              <div className="p-3 bg-zinc-800/90 flex items-center justify-between border-b border-zinc-700">
-                <div className="flex items-center space-x-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse" />
-                  <span className="text-xs font-semibold text-zinc-100 line-clamp-1">{previewingClip.title}</span>
-                </div>
-                <button
-                  onClick={() => setPreviewingClip(null)}
-                  className="p-1 text-zinc-400 hover:text-white rounded-lg transition-colors"
-                >
-                  ✕
-                </button>
-              </div>
-
-              {/* Variant Selector Tabs */}
-              <div className="p-2 bg-zinc-800 border-b border-zinc-700 flex items-center justify-between">
-                <div className="flex items-center gap-1">
-                  <button
-                    onClick={() => setClipVariants(prev => ({ ...prev, [previewingClip.id]: 'viral' }))}
-                    className={`px-3 py-1 text-xs font-bold rounded-lg transition-all ${
-                      modalVariant === 'viral'
-                        ? 'bg-purple-600 text-white shadow-md'
-                        : 'text-zinc-400 hover:bg-zinc-700 hover:text-zinc-200'
-                    }`}
-                  >
-                    🔥 Viral
-                  </button>
-                  <button
-                    onClick={() => setClipVariants(prev => ({ ...prev, [previewingClip.id]: 'reaction' }))}
-                    className={`px-3 py-1 text-xs font-bold rounded-lg transition-all ${
-                      modalVariant === 'reaction'
-                        ? 'bg-purple-600 text-white shadow-md'
-                        : 'text-zinc-400 hover:bg-zinc-700 hover:text-zinc-200'
-                    }`}
-                  >
-                    👤 Reaction
-                  </button>
-                  <button
-                    onClick={() => setClipVariants(prev => ({ ...prev, [previewingClip.id]: 'combined' }))}
-                    className={`px-3 py-1 text-xs font-bold rounded-lg transition-all ${
-                      modalVariant === 'combined'
-                        ? 'bg-purple-600 text-white shadow-md'
-                        : 'text-zinc-400 hover:bg-zinc-700 hover:text-zinc-200'
-                    }`}
-                  >
-                    ⚡ Combined
-                  </button>
-                </div>
-                <span className="text-[10px] font-mono font-bold text-emerald-400 bg-emerald-950/70 border border-emerald-700/60 px-2 py-0.5 rounded-full">
-                  1080p HD
-                </span>
-              </div>
-
-              {/* Layout Switcher if Combined */}
-              {isCombined && (
-                <div className="px-3 py-2 bg-zinc-850 border-b border-zinc-700/70 flex items-center justify-between text-xs">
-                  <span className="text-zinc-400 font-medium">Layout:</span>
-                  <div className="flex items-center gap-1.5">
-                    {(['top_bottom', 'side_by_side', 'pip'] as const).map((l) => (
-                      <button
-                        key={l}
-                        disabled={isSwitching}
-                        onClick={() => handleSwitchLayout(previewingClip, l)}
-                        className={`px-2.5 py-1 rounded text-xs transition-colors ${
-                          (previewingClip.reaction_layout || 'top_bottom') === l
-                            ? 'bg-purple-600 text-white font-bold shadow-xs'
-                            : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700 border border-zinc-700'
-                        } disabled:opacity-50`}
-                      >
-                        {l === 'top_bottom' ? 'Top & Bottom' : l === 'side_by_side' ? 'Side by Side' : 'Picture in Picture'}
-                      </button>
-                    ))}
-                    {isSwitching && (
-                      <div className="w-3.5 h-3.5 border-2 border-purple-400 border-t-transparent rounded-full animate-spin ml-1" />
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {/* Video Player */}
-              <div className="relative aspect-[9/16] max-h-[65vh] bg-black flex items-center justify-center overflow-hidden">
-                {modalVideoUrl ? (
-                  <video
-                    key={modalVideoUrl}
-                    src={modalVideoUrl}
-                    controls
-                    autoPlay
-                    playsInline
-                    className="w-full h-full object-contain"
-                  />
-                ) : (
-                  <div className="text-zinc-500 text-xs">Processing HD clip preview...</div>
-                )}
-              </div>
-
-              {/* Footer Controls */}
-              <div className="p-3 bg-zinc-800/95 flex items-center justify-between border-t border-zinc-700">
-                <span className="text-xs text-yellow-400 font-bold">
-                  {previewingClip.viral_score}/100 Viral Score
-                </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => handleDownloadVariant(previewingClip, modalVariant)}
-                    className="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold rounded-lg shadow-sm flex items-center gap-1.5 transition-colors"
-                  >
-                    <span>⬇</span>
-                    <span>Download {modalVariant === 'viral' ? 'Viral' : modalVariant === 'reaction' ? 'Reaction' : 'Combined'} (1080p HD)</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
+      <ClipPreviewModal
+        clip={previewingClip}
+        onClose={() => setPreviewingClip(null)}
+        onOpenEditor={onOpenEditor}
+        onClipUpdated={(updated) => {
+          setPreviewingClip(updated);
+          setStreamClips((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+        }}
+      />
     </div>
   );
 };

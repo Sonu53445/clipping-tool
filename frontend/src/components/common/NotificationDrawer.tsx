@@ -1,4 +1,5 @@
 import React from 'react';
+import { Bell, X, Sparkles, Radio, AlertTriangle, StopCircle, CheckCircle2 } from 'lucide-react';
 import { NotificationItem } from '../../types';
 
 interface NotificationDrawerProps {
@@ -14,87 +15,132 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
   onClose,
   notifications,
   onMarkRead,
-  onClearAll
+  onClearAll,
 }) => {
   if (!isOpen) return null;
 
+  const unreadCount = notifications.filter((n) => !n.is_read).length;
+
+  const renderBadge = (type: string) => {
+    switch (type) {
+      case 'viral_clip':
+      case 'success':
+        return (
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#22C55E]">
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            Clip Ready
+          </span>
+        );
+      case 'stream_started':
+        return (
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#8057F5]">
+            <Radio className="w-3.5 h-3.5" />
+            Stream Active
+          </span>
+        );
+      case 'stream_reconnect':
+      case 'system_alert':
+        return (
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#F59E0B]">
+            <AlertTriangle className="w-3.5 h-3.5" />
+            Notice
+          </span>
+        );
+      case 'stream_stopped':
+        return (
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#777787]">
+            <StopCircle className="w-3.5 h-3.5" />
+            Stream Stopped
+          </span>
+        );
+      default:
+        return (
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#8057F5]">
+            <Sparkles className="w-3.5 h-3.5" />
+            Update
+          </span>
+        );
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 overflow-hidden">
-      <div 
-        className="absolute inset-0 bg-black/40 backdrop-blur-sm transition-opacity"
+      <div
+        className="absolute inset-0 bg-black/40 backdrop-blur-[2px] transition-opacity"
         onClick={onClose}
       />
-      
+
       <div className="fixed inset-y-0 right-0 max-w-full flex pl-10">
-        <div className="w-screen max-w-md bg-white shadow-2xl flex flex-col">
+        <div className="w-screen max-w-md bg-white border-l border-[#E8E7EF] shadow-dropdown flex flex-col animate-fadeIn">
           {/* Header */}
-          <div className="p-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/80">
-            <div className="flex items-center space-x-2">
-              <span className="text-lg font-bold text-gray-900">Notifications</span>
-              {notifications.filter(n => !n.is_read).length > 0 && (
-                <span className="bg-purple-100 text-purple-700 text-xs font-semibold px-2 py-0.5 rounded-full">
-                  {notifications.filter(n => !n.is_read).length} new
+          <div className="px-5 py-4 border-b border-[#E8E7EF] flex items-center justify-between bg-white">
+            <div className="flex items-center gap-2.5">
+              <span className="font-heading text-base font-semibold text-[#171721]">
+                Notifications
+              </span>
+              {unreadCount > 0 && (
+                <span className="bg-[#F3EEFF] text-[#8057F5] text-[11px] font-semibold px-2 py-0.5 rounded-full">
+                  {unreadCount} new
                 </span>
               )}
             </div>
-            
-            <div className="flex items-center space-x-2">
+
+            <div className="flex items-center gap-2">
               {notifications.length > 0 && (
                 <button
+                  type="button"
                   onClick={onClearAll}
-                  className="text-xs text-gray-500 hover:text-red-600 transition-colors px-2 py-1"
+                  className="text-xs font-medium text-[#777787] hover:text-[#EF4444] transition-colors px-2 py-1 rounded-lg"
                 >
                   Clear All
                 </button>
               )}
               <button
+                type="button"
                 onClick={onClose}
-                className="p-1 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-200/50"
+                className="p-1.5 rounded-lg text-[#777787] hover:text-[#171721] hover:bg-[#F7F7FA]"
+                aria-label="Close notifications"
               >
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
+                <X className="w-4 h-4" />
               </button>
             </div>
           </div>
 
           {/* Body */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-3">
+          <div className="flex-1 overflow-y-auto p-4 space-y-2.5 bg-[#F7F7FA]">
             {notifications.length === 0 ? (
-              <div className="text-center py-12 text-gray-400">
-                <svg className="w-12 h-12 mx-auto mb-3 opacity-40" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-                </svg>
-                <p className="text-sm">No notifications yet</p>
-                <p className="text-xs text-gray-400 mt-1">Updates on stream highlights, quotas, and render jobs will appear here.</p>
+              <div className="text-center py-16 px-6 bg-white rounded-2xl border border-[#E8E7EF]">
+                <div className="w-10 h-10 rounded-xl bg-[#F7F7FA] text-[#777787] flex items-center justify-center mx-auto mb-3">
+                  <Bell className="w-5 h-5" />
+                </div>
+                <p className="text-sm font-medium text-[#171721]">No notifications yet</p>
+                <p className="text-xs text-[#777787] mt-1 leading-relaxed">
+                  Pipeline updates, live stream highlight alerts, and hardware notices will appear here.
+                </p>
               </div>
             ) : (
               notifications.map((n) => (
                 <div
                   key={n.id}
                   onClick={() => !n.is_read && onMarkRead(n.id)}
-                  className={`p-3.5 rounded-xl border text-sm transition-all cursor-pointer ${
+                  className={`p-3.5 rounded-xl border text-xs transition-all cursor-pointer ${
                     n.is_read
-                      ? 'bg-white border-gray-100 text-gray-600 opacity-75'
-                      : 'bg-purple-50/40 border-purple-200 text-gray-900 shadow-sm'
+                      ? 'bg-white border-[#E8E7EF] text-[#777787]'
+                      : 'bg-white border-[#8057F5]/40 text-[#171721] shadow-subtle'
                   }`}
                 >
-                  <div className="flex items-start justify-between">
-                    <div className="flex items-center space-x-1.5 font-medium text-xs text-purple-700 mb-1">
-                      {n.type === 'viral_clip' && <span>⚡ Live Clip Mined</span>}
-                      {n.type === 'stream_started' && <span>📡 Stream Monitoring Active</span>}
-                      {n.type === 'stream_reconnect' && <span>⚠️ Reconnecting Stream</span>}
-                      {n.type === 'stream_stopped' && <span>🛑 Stream Stopped</span>}
-                      {n.type === 'system_alert' && <span>⚠️ Hardware Warning</span>}
-                      {!['viral_clip', 'stream_started', 'stream_reconnect', 'stream_stopped', 'system_alert'].includes(n.type) && (
-                        <span>🔔 Notice</span>
-                      )}
-                    </div>
-                    <span className="text-[10px] text-gray-400">
-                      {n.created_at ? new Date(n.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    {renderBadge(n.type)}
+                    <span className="text-[10px] text-[#777787] tabular-nums">
+                      {n.created_at
+                        ? new Date(n.created_at).toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })
+                        : ''}
                     </span>
                   </div>
-                  <p className="text-xs leading-relaxed">{n.message}</p>
+                  <p className="leading-relaxed">{n.message}</p>
                 </div>
               ))
             )}

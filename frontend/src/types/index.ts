@@ -1,6 +1,6 @@
 export type AspectRatio = '9:16' | '1:1' | '16:9';
 
-export type Category = 
+export type Category =
   | 'Entertainment/Funny'
   | 'Education'
   | 'Motivation'
@@ -16,6 +16,19 @@ export type CaptionStyle = 'basic' | 'animated' | 'premium';
 export type ProjectStatus = 'draft' | 'processing' | 'completed' | 'failed' | 'cancelled';
 
 export type StageStatus = 'pending' | 'in_progress' | 'completed' | 'failed' | 'skipped';
+
+export type NavTab =
+  | 'overview'
+  | 'create'
+  | 'processing'
+  | 'results'
+  | 'editor'
+  | 'projects'
+  | 'clips'
+  | 'exports'
+  | 'streams'
+  | 'settings'
+  | 'help';
 
 export interface StageInfo {
   id: string;
@@ -58,6 +71,7 @@ export interface Clip {
   end_time: number;   // seconds
   duration: number;   // seconds
   aspect_ratio: AspectRatio;
+  resolution?: '720p' | '1080p';
   viral_score: number; // 0 to 100
   viral_reason: string;
   viral_factors?: {
@@ -69,7 +83,7 @@ export interface Clip {
   thumbnail_url?: string;
   video_url?: string;
   status: 'ready' | 'rendering' | 'exported';
-  
+
   // Editor parameters
   transcript_text?: string;
   segments?: TranscriptSegment[];
@@ -79,21 +93,21 @@ export interface Clip {
   caption_color?: string;
   caption_highlight_color?: string;
   caption_position?: 'top' | 'middle' | 'bottom';
-  
+
   // Reframing
-  crop_x: number; // -100 to 100 (% offset from center)
-  crop_y: number; // -100 to 100 (% offset from center)
+  crop_x: number; // -50 to 50 (% offset from center)
+  crop_y: number; // -50 to 50 (% offset from center)
   zoom: number;   // 1.0 to 2.5
   face_tracking: boolean;
-  
+
   // Audio
   music_track_id?: string;
   music_volume: number; // 0 to 100
   speech_volume: number; // 0 to 100
-  
+
   // Metadata
   metadata: ClipMetadata;
-  
+
   // Dual-Video & Streamer Reaction System
   viral_video_path?: string;
   viral_video_url?: string;
@@ -120,6 +134,7 @@ export interface ProjectSettings {
   source_filename?: string;
   source_filesize_mb?: number;
   source_duration_sec?: number;
+  source_thumbnail?: string;
   mode: 'auto' | 'manual';
   clip_count: number;
   duration_min: number;
@@ -139,6 +154,7 @@ export interface Project {
   settings: ProjectSettings;
   status: ProjectStatus;
   progress: number; // 0 to 100
+  duration?: number;
   current_stage_id?: string;
   stages: StageInfo[];
   clips: Clip[];
@@ -166,6 +182,25 @@ export interface SystemSettings {
   disk_free_gb: number;
   max_parallel_jobs: number;
   interface_language: 'en' | 'hi';
+  // Persisted Creator Preferences
+  creator_name?: string;
+  default_aspect_ratio?: AspectRatio;
+  default_clip_duration?: '15-30' | '30-60' | '60-90';
+  default_caption_style?: CaptionStyle;
+  default_caption_position?: 'top' | 'middle' | 'bottom';
+  default_subtitle_language?: string;
+  default_export_resolution?: '720p' | '1080p';
+}
+
+export interface YouTubeInspectResult {
+  success: boolean;
+  title?: string;
+  duration?: number;
+  uploader?: string;
+  thumbnail?: string;
+  view_count?: number;
+  description?: string;
+  error?: string;
 }
 
 export interface RoyaltyFreeMusicTrack {
@@ -174,7 +209,7 @@ export interface RoyaltyFreeMusicTrack {
   genre: string;
   duration_sec: number;
   tempo: 'slow' | 'medium' | 'fast';
-  preview_url: string;
+  preview_url?: string;
   license: string;
 }
 
@@ -206,8 +241,10 @@ export interface SystemTelemetry {
 export interface NotificationItem {
   id: string;
   type: string;
+  title?: string;
   message: string;
   data?: any;
+  link?: string;
   is_read: boolean;
   created_at: string;
 }
@@ -222,6 +259,7 @@ export interface LiveStream {
   segments_recorded: number;
   clips_generated: number;
   output_folder: string;
+  error_message?: string;
   created_at: string;
 }
 

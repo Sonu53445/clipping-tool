@@ -7,39 +7,59 @@ export default {
   theme: {
     extend: {
       colors: {
-        brand: {
-          50: '#f5f3ff',
-          100: '#ede9fe',
-          200: '#ddd6fe',
-          300: '#c4b5fd',
-          400: '#a78bfa',
-          500: '#8b5cf6',
-          600: '#7c3aed',
-          700: '#6d28d9',
-          800: '#5b21b6',
-          900: '#4c1d95',
-          950: '#2e1065',
+        canvas: '#F7F7FA',
+        card: '#FFFFFF',
+        border: '#E8E7EF',
+        ink: {
+          primary: '#171721',
+          secondary: '#777787',
         },
-        surface: {
-          50: '#f8fafc',
-          100: '#f1f5f9',
-          200: '#e2e8f0',
-          300: '#cbd5e1',
-          border: '#e4e4e7',
-          card: '#ffffff',
-          charcoal: '#18181b',
-        }
+        violet: {
+          primary: '#8057F5',
+          hover: '#6F44EB',
+          secondary: '#A78BFA',
+          tint: '#F3EEFF',
+        },
+        studio: {
+          bg: '#11121A',
+          surface: '#191A24',
+          elevated: '#222433',
+          border: '#2B2D3D',
+        },
+        brand: {
+          50: '#F5F2FF',
+          100: '#EDE8FE',
+          200: '#DDD6FE',
+          300: '#C4B5FD',
+          400: '#A78BFA',
+          500: '#8057F5',
+          600: '#6F44EB',
+          700: '#5E34D6',
+          800: '#4C28B0',
+          900: '#3D208C',
+        },
+        status: {
+          success: '#22C55E',
+          warning: '#F59E0B',
+          error: '#EF4444',
+        },
       },
       fontFamily: {
         sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+        heading: ['"Space Grotesk"', 'Inter', 'system-ui', 'sans-serif'],
+      },
+      borderRadius: {
+        btn: '10px',
+        card: '14px',
       },
       boxShadow: {
-        subtle: '0 1px 3px 0 rgba(0, 0, 0, 0.05), 0 1px 2px 0 rgba(0, 0, 0, 0.03)',
-        card: '0 1px 3px 0 rgba(0, 0, 0, 0.03), 0 4px 6px -1px rgba(0, 0, 0, 0.02), 0 0 0 1px rgba(0, 0, 0, 0.04)',
-        hover: '0 10px 15px -3px rgba(0, 0, 0, 0.06), 0 4px 6px -2px rgba(0, 0, 0, 0.03)',
-        dropdown: '0 10px 25px -5px rgba(0, 0, 0, 0.08), 0 8px 10px -6px rgba(0, 0, 0, 0.03)',
-      }
+        subtle: '0 1px 2px 0 rgba(23, 23, 33, 0.04)',
+        card: '0 1px 3px 0 rgba(23, 23, 33, 0.04), 0 1px 2px -1px rgba(23, 23, 33, 0.02)',
+        hover: '0 10px 24px -6px rgba(23, 23, 33, 0.08), 0 4px 10px -4px rgba(23, 23, 33, 0.03)',
+        dropdown: '0 14px 30px -6px rgba(23, 23, 33, 0.12), 0 4px 12px -4px rgba(23, 23, 33, 0.06)',
+        violet: '0 4px 14px -2px rgba(128, 87, 245, 0.35)',
+      },
     },
   },
   plugins: [],
-}
+};
